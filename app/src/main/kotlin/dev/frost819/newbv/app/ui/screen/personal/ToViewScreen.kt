@@ -42,6 +42,7 @@ import dev.frost819.newbv.app.viewmodel.personal.PersonalViewModel
  * @param navController 导航控制器。
  * @param focusSaver 焦点恢复器（由 MainScreen 共享传入）。
  * @param onTabBoundary 视频行左右边界的 Tab 切换回调；null 保留默认导航。
+ * @param scrollToTopSignal 递增时将列表滚回顶部第一项。
  */
 @Composable
 fun ToViewScreen(
@@ -50,10 +51,17 @@ fun ToViewScreen(
     navController: NavController,
     focusSaver: FocusSaver,
     onTabBoundary: ((Int) -> Unit)? = null,
+    scrollToTopSignal: Int = 0,
 ) {
     val state by viewModel.uiState.collectAsState()
     val gridState = rememberLazyGridState()
     val context = LocalContext.current
+
+    LaunchedEffect(scrollToTopSignal) {
+        if (scrollToTopSignal > 0) {
+            gridState.scrollToItem(0)
+        }
+    }
 
     val (unwatched, watched) =
         remember(viewModel.toViewItems.toList()) {
@@ -96,7 +104,11 @@ fun ToViewScreen(
             item(span = { GridItemSpan(maxLineSpan) }, key = "unwatched_header") {
                 SectionHeader(title = "未看完 (${unwatched.size})")
             }
-            itemsIndexed(items = unwatched) { index, item ->
+            itemsIndexed(
+                items = unwatched,
+                key = { index, item -> "unwatched_${item.oid}_$index" },
+                contentType = { _, _ -> "toview_video" },
+            ) { index, item ->
                 val cardData =
                     remember(item) {
                         val durationMs = item.duration * 1000L
@@ -151,7 +163,11 @@ fun ToViewScreen(
             item(span = { GridItemSpan(maxLineSpan) }, key = "watched_header") {
                 SectionHeader(title = "已看完 (${watched.size})")
             }
-            itemsIndexed(items = watched) { index, item ->
+            itemsIndexed(
+                items = watched,
+                key = { index, item -> "watched_${item.oid}_$index" },
+                contentType = { _, _ -> "toview_video" },
+            ) { index, item ->
                 val cardData =
                     remember(item) {
                         val durationMs = item.duration * 1000L

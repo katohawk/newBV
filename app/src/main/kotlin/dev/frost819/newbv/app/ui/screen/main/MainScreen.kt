@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -25,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
@@ -84,6 +86,9 @@ fun MainScreen(
     val homeFocusRequester = remember { FocusRequester() }
     val drawerFocusRequester = remember { FocusRequester() }
     val focusSaver = rememberFocusSaver()
+    var drawerHasFocus by remember { mutableStateOf(false) }
+    var pendingContentFocusTarget by remember { mutableStateOf<LeftNaviItem?>(null) }
+    var contentFocusRequestId by remember { mutableIntStateOf(0) }
 
     // 仅"返回 MainScreen"时恢复焦点；首次进入不恢复，
     // 否则启动阶段系统自动聚焦左侧栏头像产生的 key 会把焦点抢回头像。
@@ -97,13 +102,19 @@ fun MainScreen(
             message = "再按一次退出",
         )
 
-    // 返回 true 表示已把焦点移入内容区入口；返回 false 时由左侧栏回退到
-    // 焦点系统的默认右向搜索（内容区入口被懒列表回收时，见 issue #287）。
-    val onFocusToContent: () -> Boolean = {
-        if (focusedDrawerItem != selectedDrawerItem) {
-            selectedDrawerItem = focusedDrawerItem
-        }
-        runCatching { homeFocusRequester.requestFocus() }.isSuccess
+    // 侧栏按右键或确认键进入内容区：立即提交未完成的防抖切页，
+    // 再交由目标页在挂载后的下一帧精准落焦（避免防抖期内落到旧页或丢焦）。
+    val requestFocusToContent: (LeftNaviItem) -> Boolean = { target ->
+        focusedDrawerItem = target
+        selectedDrawerItem = target
+        pendingContentFocusTarget = target
+        contentFocusRequestId++
+        true
+    }
+
+    val focusLeftDrawer: () -> Unit = {
+        pendingContentFocusTarget = null
+        runCatching { drawerFocusRequester.requestFocus() }
     }
 
     LaunchedEffect(Unit) {
@@ -113,31 +124,35 @@ fun MainScreen(
             // 该焦点会被 FocusSaver 记录，导致 RestoreFocus 随后把焦点抢回头像。
             // 首次进入时先清除这个被污染的 key，再强制聚焦内容区。
             focusSaver.clearFocusedKey()
-            onFocusToContent()
+            requestFocusToContent(selectedDrawerItem)
         }
     }
 
     BackHandler {
-        handleBack()
+        if (drawerHasFocus) {
+            handleBack()
+        } else {
+            focusLeftDrawer()
+        }
     }
 
     NavigationDrawer(
         modifier = modifier,
         drawerContent = {
             LeftNaviContent(
+                modifier = Modifier.onFocusChanged { drawerHasFocus = it.hasFocus },
                 isLogin = userUiState.isLogin,
                 avatar = userUiState.avatar,
                 selectedItem = focusedDrawerItem,
                 selectedItemFocusRequester = drawerFocusRequester,
                 onLeftNaviItemChanged = { focusedDrawerItem = it },
-                onLeftNaviItemConfirmed = {
-                    focusedDrawerItem = it
-                    selectedDrawerItem = it
+                onLeftNaviItemConfirmed = { item ->
+                    requestFocusToContent(item)
                 },
                 onOpenSettings = {
                     navController.navigate(dev.frost819.newbv.app.ui.navigation.SettingsRoute)
                 },
-                onFocusToContent = onFocusToContent,
+                onFocusToContent = { requestFocusToContent(focusedDrawerItem) },
                 onShowUserPanel = {
                     showUserPanel = true
                 },
@@ -164,15 +179,29 @@ fun MainScreen(
                     }
                 },
             ) { screen ->
+                val isScreenActive = screen == selectedDrawerItem
+                val focusRequestId =
+                    if (isScreenActive && pendingContentFocusTarget == screen) {
+                        contentFocusRequestId
+                    } else {
+                        0
+                    }
+                val onFocusHandled: () -> Unit = {
+                    if (pendingContentFocusTarget == screen) {
+                        pendingContentFocusTarget = null
+                    }
+                }
                 sectionState.SaveableStateProvider(screen) {
                     when (screen) {
                         LeftNaviItem.Home ->
                             HomeContent(
-                                onFocusLeftNav = { drawerFocusRequester.requestFocus() },
-                                isActive = screen == selectedDrawerItem,
+                                onFocusLeftNav = focusLeftDrawer,
+                                isActive = isScreenActive,
                                 navFocusRequester = homeFocusRequester,
                                 navController = navController,
                                 focusSaver = focusSaver,
+                                contentFocusRequestId = focusRequestId,
+                                onContentFocusHandled = onFocusHandled,
                             )
                         LeftNaviItem.Search -> {
                             val searchInputViewModel: dev.frost819.newbv.app.viewmodel.search.SearchInputViewModel =
@@ -180,9 +209,12 @@ fun MainScreen(
                                     .hiltViewModel()
                             dev.frost819.newbv.app.ui.screen.search.SearchInputContent(
                                 viewModel = searchInputViewModel,
-                                isActive = screen == selectedDrawerItem,
+                                isActive = isScreenActive,
                                 focusRequester = homeFocusRequester,
                                 focusSaver = focusSaver,
+                                onFocusLeftNav = focusLeftDrawer,
+                                contentFocusRequestId = focusRequestId,
+                                onContentFocusHandled = onFocusHandled,
                                 onSearch = { keyword ->
                                     searchInputViewModel.commitSearch(keyword) {
                                         navController.navigate(
@@ -195,31 +227,43 @@ fun MainScreen(
                         }
                         LeftNaviItem.Personal ->
                             dev.frost819.newbv.app.ui.screen.personal.PersonalContent(
-                                isActive = screen == selectedDrawerItem,
+                                onFocusLeftNav = focusLeftDrawer,
+                                isActive = isScreenActive,
                                 navFocusRequester = homeFocusRequester,
                                 navController = navController,
                                 focusSaver = focusSaver,
+                                contentFocusRequestId = focusRequestId,
+                                onContentFocusHandled = onFocusHandled,
                             )
                         LeftNaviItem.UGC ->
                             dev.frost819.newbv.app.ui.screen.ugc.UgcContent(
-                                isActive = screen == selectedDrawerItem,
+                                onFocusLeftNav = focusLeftDrawer,
+                                isActive = isScreenActive,
                                 navFocusRequester = homeFocusRequester,
                                 navController = navController,
                                 focusSaver = focusSaver,
+                                contentFocusRequestId = focusRequestId,
+                                onContentFocusHandled = onFocusHandled,
                             )
                         LeftNaviItem.PGC ->
                             dev.frost819.newbv.app.ui.screen.pgc.PgcContent(
-                                isActive = screen == selectedDrawerItem,
+                                onFocusLeftNav = focusLeftDrawer,
+                                isActive = isScreenActive,
                                 navFocusRequester = homeFocusRequester,
                                 navController = navController,
                                 focusSaver = focusSaver,
+                                contentFocusRequestId = focusRequestId,
+                                onContentFocusHandled = onFocusHandled,
                             )
                         LeftNaviItem.Live ->
                             dev.frost819.newbv.app.ui.screen.live.LiveContent(
-                                isActive = screen == selectedDrawerItem,
+                                onFocusLeftNav = focusLeftDrawer,
+                                isActive = isScreenActive,
                                 navFocusRequester = homeFocusRequester,
                                 navController = navController,
                                 focusSaver = focusSaver,
+                                contentFocusRequestId = focusRequestId,
+                                onContentFocusHandled = onFocusHandled,
                             )
                     }
                 }

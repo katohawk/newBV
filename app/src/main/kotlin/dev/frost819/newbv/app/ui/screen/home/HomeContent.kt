@@ -1,5 +1,6 @@
 package dev.frost819.newbv.app.ui.screen.home
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -13,6 +14,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -34,13 +37,16 @@ import androidx.navigation.NavController
 import dev.frost819.newbv.app.ui.component.FocusSaver
 import dev.frost819.newbv.app.ui.component.HomeTabItem
 import dev.frost819.newbv.app.ui.component.TopNav
+import dev.frost819.newbv.app.ui.screen.main.MainBackAction
+import dev.frost819.newbv.app.ui.screen.main.MainFocusZone
+import dev.frost819.newbv.app.ui.screen.main.buildContentEntryFocusKeys
+import dev.frost819.newbv.app.ui.screen.main.resolveMainBackAction
 import dev.frost819.newbv.app.viewmodel.home.HomeViewModel
 import dev.frost819.newbv.app.viewmodel.personal.PersonalViewModel
 import dev.frost819.newbv.biliapi.entity.user.ToViewItem
 import dev.frost819.newbv.data.datastore.HomeTopNavItem
 import dev.frost819.newbv.data.datastore.PersonalTopNavItem
 import dev.frost819.newbv.data.datastore.Prefs
-import kotlinx.coroutines.delay
 import androidx.compose.material3.Scaffold as Material3Scaffold
 
 /**
@@ -65,8 +71,10 @@ internal fun firstToViewItemKey(items: List<ToViewItem>): String? =
  * @param navFocusRequester 顶部 Tab 的焦点请求器（由 MainScreen 传入）。
  * @param navController 导航控制器（跳转详情页等）。
  * @param focusSaver 焦点恢复器（由 MainScreen 共享传入）。
- * @param onFocusLeftNav 推荐列表最左侧按左键时聚焦当前侧栏项。
+ * @param onFocusLeftNav 推荐列表或顶栏最左侧按左键时聚焦当前侧栏项。
  * @param isActive 当前内容是否仍为主页面选中的导航项。
+ * @param contentFocusRequestId 侧栏请求聚焦内容区时递增的令牌（0 表示无待处理请求）。
+ * @param onContentFocusHandled 侧栏聚焦请求消费完成后的回调。
  */
 @Composable
 fun HomeContent(
@@ -75,6 +83,8 @@ fun HomeContent(
     focusSaver: FocusSaver,
     onFocusLeftNav: () -> Unit,
     isActive: Boolean = true,
+    contentFocusRequestId: Int = 0,
+    onContentFocusHandled: () -> Unit = {},
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val homeTabs =
@@ -93,11 +103,16 @@ fun HomeContent(
     var selectedTab by rememberSaveable { mutableStateOf(firstTab) }
     val tabContentState = rememberSaveableStateHolder()
     val tabFocusKeys = rememberSaveable { hashMapOf<HomeTopNavItem, String>() }
+    val tabScrollSignals = remember { mutableStateMapOf<HomeTopNavItem, Int>() }
     var pendingTabFocus by remember { mutableStateOf<HomeTopNavItem?>(null) }
+    var pendingRefreshFocusTab by remember { mutableStateOf<HomeTopNavItem?>(null) }
+    var refreshObservedLoading by remember { mutableStateOf(false) }
+    var refreshRequestSeq by remember { mutableIntStateOf(0) }
     val selectedTabFocusRequester = remember { FocusRequester() }
     var focusOnContent by remember { mutableStateOf(false) }
-    // 顶部 Tab 区域是否持有焦点（冷启动默认聚焦 TopNav）
+    // 顶部 Tab 区域是否持有焦点
     var navHasFocus by remember { mutableStateOf(false) }
+    var initialNavFocusSeen by remember { mutableStateOf(false) }
     // 冷启动默认把光标落到第一个 Tab 的第一个视频卡片上；
     // 落焦成功或用户已主动移动焦点后置 false，避免后续抢占焦点
     var pendingInitialFocus by rememberSaveable { mutableStateOf(true) }
@@ -128,10 +143,30 @@ fun HomeContent(
             HomeTopNavItem.ToView -> "toview_"
         }
 
+    fun triggerScrollToTop(tab: HomeTopNavItem) {
+        tabScrollSignals[tab] = (tabScrollSignals[tab] ?: 0) + 1
+    }
+
+    fun triggerRefresh(tab: HomeTopNavItem) {
+        tabFocusKeys.remove(tab)
+        triggerScrollToTop(tab)
+        pendingInitialFocus = false
+        pendingTabFocus = null
+        pendingRefreshFocusTab = tab
+        refreshObservedLoading = false
+        refreshRequestSeq++
+        when (tab) {
+            HomeTopNavItem.History -> personalViewModel.refresh(PersonalTopNavItem.History)
+            HomeTopNavItem.ToView -> personalViewModel.refresh(PersonalTopNavItem.ToView)
+            else -> viewModel.refresh(tab)
+        }
+    }
+
     val tabItems = remember { homeTabs.map { HomeTabItem(it) } }
     val switchTabAtBoundary: (Int) -> Unit = { step ->
         if (isActive) {
             pendingInitialFocus = false
+            pendingRefreshFocusTab = null
             val currentKey = focusSaver.savedKeyValue()
             if (currentKey.startsWith(tabFocusPrefix(selectedTab))) {
                 tabFocusKeys[selectedTab] = currentKey
@@ -161,6 +196,36 @@ fun HomeContent(
             HomeTopNavItem.History -> personalState.historyLoading
             HomeTopNavItem.ToView -> personalState.toViewLoading
         }
+
+    // 侧栏按右键或确认键进入首页时，等待当前页挂载后的帧，优先落焦上次聚焦卡片或首张卡片，空列表时退回顶栏。
+    LaunchedEffect(contentFocusRequestId, isActive) {
+        if (!isActive || contentFocusRequestId == 0) return@LaunchedEffect
+        val candidates =
+            buildContentEntryFocusKeys(
+                savedKey = tabFocusKeys[selectedTab] ?: focusSaver.savedKeyValue(),
+                expectedPrefix = tabFocusPrefix(selectedTab),
+                firstItemKey = firstSelectedKey,
+            )
+        var focused = false
+        if (candidates.isNotEmpty()) {
+            repeat(6) {
+                withFrameNanos { }
+                focused =
+                    candidates.any { key ->
+                        runCatching { focusSaver.focusRequesterFor(key).requestFocus() }.getOrDefault(false)
+                    }
+                if (focused) return@repeat
+            }
+        }
+        if (focused) {
+            pendingInitialFocus = false
+        } else {
+            withFrameNanos { }
+            runCatching { navFocusRequester.requestFocus() }
+        }
+        onContentFocusHandled()
+    }
+
     LaunchedEffect(selectedTab, pendingTabFocus, firstSelectedKey, selectedLoading, isActive) {
         if (!isActive) {
             pendingTabFocus = null
@@ -197,41 +262,120 @@ fun HomeContent(
         }
     }
 
+    // 刷新完成后自动滚回顶部并把焦点落到新数据的第一张卡片；空列表或失败时停留在顶栏以便重试。
+    LaunchedEffect(
+        pendingRefreshFocusTab,
+        refreshRequestSeq,
+        selectedTab,
+        selectedLoading,
+        firstSelectedKey,
+        isActive,
+    ) {
+        if (!isActive || pendingRefreshFocusTab != selectedTab) {
+            pendingRefreshFocusTab = null
+            refreshObservedLoading = false
+            return@LaunchedEffect
+        }
+        if (selectedLoading) {
+            refreshObservedLoading = true
+            return@LaunchedEffect
+        }
+        if (!refreshObservedLoading) return@LaunchedEffect
+        if (firstSelectedKey != null) {
+            triggerScrollToTop(selectedTab)
+            repeat(6) {
+                withFrameNanos { }
+                val focused =
+                    runCatching {
+                        focusSaver.focusRequesterFor(firstSelectedKey).requestFocus()
+                    }.getOrDefault(false)
+                if (focused) {
+                    pendingRefreshFocusTab = null
+                    refreshObservedLoading = false
+                    return@LaunchedEffect
+                }
+            }
+        }
+        runCatching { selectedTabFocusRequester.requestFocus() }
+        pendingRefreshFocusTab = null
+        refreshObservedLoading = false
+    }
+
     // 首个 Tab 的第一个卡片对应的焦点 key（各子页面的 focusSaverItem 命名不同）
     val firstTabInitialFocusKey =
         when (firstTab) {
             HomeTopNavItem.Recommend, HomeTopNavItem.Dynamics -> firstRecommendItemKey(uiState)
-            HomeTopNavItem.Popular -> "popular_0"
-            HomeTopNavItem.History -> "history_0"
+            HomeTopNavItem.Popular -> if (uiState.popularItems.isNotEmpty()) "popular_0" else null
+            HomeTopNavItem.History -> if (personalState.historyItems.isNotEmpty()) "history_0" else null
             HomeTopNavItem.ToView -> firstToViewItemKey(personalViewModel.toViewItems)
         }
 
-    // 冷启动：MainScreen 会先聚焦 TopNav；等首屏数据加载出第一张卡片后，
-    // 把焦点移到第一个视频上。若用户已把焦点移入内容区/左侧栏，或手动切换了
-    // Tab，则放弃本次自动落焦，不与用户操作抢占焦点。
-    if (pendingInitialFocus && isActive) {
-        LaunchedEffect(firstTab, firstTabInitialFocusKey) {
-            // 等 TopNav 至少获得过一次焦点再判断"用户移走了焦点"，
-            // 避免冷启动时 MainScreen 尚未聚焦 TopNav 导致的竞态误判
-            var navFocusSeen = false
-            var attempts = 0
-            while (attempts < 100) {
-                delay(200)
-                attempts++
-                if (focusOnContent || selectedTab != firstTab) break
-                if (!navFocusSeen) {
-                    if (navHasFocus) navFocusSeen = true
-                    continue
-                }
-                if (!navHasFocus) break
-                val key = firstTabInitialFocusKey ?: continue
-                val focused =
-                    runCatching {
-                        focusSaver.focusRequesterFor(key).requestFocus()
-                    }.getOrDefault(false)
-                if (focused) break
-            }
+    // 冷启动零延迟响应式落焦：首屏数据一渲染就立刻把焦点移到第一张卡片；
+    // 若用户已主动移到内容区、切 Tab 或离开到侧栏，则立刻放弃自动落焦。
+    LaunchedEffect(
+        pendingInitialFocus,
+        isActive,
+        firstTab,
+        selectedTab,
+        firstTabInitialFocusKey,
+        navHasFocus,
+        focusOnContent,
+    ) {
+        if (!pendingInitialFocus || !isActive) return@LaunchedEffect
+        if (focusOnContent || selectedTab != firstTab) {
             pendingInitialFocus = false
+            return@LaunchedEffect
+        }
+        if (navHasFocus) {
+            initialNavFocusSeen = true
+        } else if (initialNavFocusSeen) {
+            // 焦点曾落到顶栏后又离开且不在内容区，说明用户移去了侧栏，不再抢焦点。
+            pendingInitialFocus = false
+            return@LaunchedEffect
+        }
+        val key = firstTabInitialFocusKey ?: return@LaunchedEffect
+        repeat(6) {
+            withFrameNanos { }
+            if (focusOnContent || selectedTab != firstTab) {
+                pendingInitialFocus = false
+                return@LaunchedEffect
+            }
+            val focused =
+                runCatching {
+                    focusSaver.focusRequesterFor(key).requestFocus()
+                }.getOrDefault(false)
+            if (focused) {
+                pendingInitialFocus = false
+                return@LaunchedEffect
+            }
+        }
+    }
+
+    // 返回键分层回退：内容区按返回先回顶栏并滚回顶部，顶栏按返回再回左侧栏。
+    BackHandler(enabled = isActive && (focusOnContent || navHasFocus)) {
+        when (
+            resolveMainBackAction(
+                focusZone = if (focusOnContent) MainFocusZone.Content else MainFocusZone.TopNav,
+                hasTopNav = true,
+            )
+        ) {
+            MainBackAction.FocusTopNavAndScrollTop -> {
+                pendingInitialFocus = false
+                pendingTabFocus = null
+                pendingRefreshFocusTab = null
+                tabFocusKeys.remove(selectedTab)
+                if (focusSaver.savedKeyValue().startsWith(tabFocusPrefix(selectedTab))) {
+                    focusSaver.clearFocusedKey()
+                }
+                triggerScrollToTop(selectedTab)
+                runCatching { navFocusRequester.requestFocus() }
+            }
+            MainBackAction.FocusLeftDrawer -> {
+                pendingInitialFocus = false
+                pendingRefreshFocusTab = null
+                onFocusLeftNav()
+            }
+            MainBackAction.ExitPrompt -> Unit
         }
     }
 
@@ -245,6 +389,12 @@ fun HomeContent(
                         .onPreviewKeyEvent { event ->
                             if (event.type == KeyEventType.KeyDown) {
                                 pendingTabFocus = null
+                                if (event.key == Key.DirectionLeft ||
+                                    event.key == Key.DirectionRight ||
+                                    event.key == Key.DirectionDown
+                                ) {
+                                    pendingRefreshFocusTab = null
+                                }
                             }
                             false
                         },
@@ -252,6 +402,11 @@ fun HomeContent(
                 selectedIndex = tabItems.indexOf(HomeTabItem(selectedTab)),
                 isLargePadding = !focusOnContent,
                 selectedTabFocusRequester = selectedTabFocusRequester,
+                onFocusLeft = {
+                    pendingInitialFocus = false
+                    pendingRefreshFocusTab = null
+                    onFocusLeftNav()
+                },
                 onSelectedChanged = selectTab@{ nav ->
                     val tab = (nav as HomeTabItem).item
                     // 切换时旧网格销毁会临时自动聚焦旧标题，不能让它撤销目标 Tab。
@@ -260,19 +415,14 @@ fun HomeContent(
                         val key = focusSaver.savedKeyValue()
                         if (key.startsWith(tabFocusPrefix(selectedTab))) tabFocusKeys[selectedTab] = key
                         pendingTabFocus = null
+                        pendingRefreshFocusTab = null
                     }
                     selectedTab = tab
                 },
                 onClick = { nav ->
                     val tab = (nav as HomeTabItem).item
-                    // 仅显式点击 Tab 按钮时刷新一次
-                    when (tab) {
-                        HomeTopNavItem.History ->
-                            personalViewModel.refresh(PersonalTopNavItem.History)
-                        HomeTopNavItem.ToView ->
-                            personalViewModel.refresh(PersonalTopNavItem.ToView)
-                        else -> viewModel.refresh(tab)
-                    }
+                    // 显式点击 Tab 按钮时刷新并自动回顶
+                    triggerRefresh(tab)
                 },
             )
         },
@@ -287,13 +437,7 @@ fun HomeContent(
                             event.type == KeyEventType.KeyDown &&
                             event.nativeKeyEvent.repeatCount == 0
                         ) {
-                            when (selectedTab) {
-                                HomeTopNavItem.History ->
-                                    personalViewModel.refresh(PersonalTopNavItem.History)
-                                HomeTopNavItem.ToView ->
-                                    personalViewModel.refresh(PersonalTopNavItem.ToView)
-                                else -> viewModel.refresh(selectedTab)
-                            }
+                            triggerRefresh(selectedTab)
                             runCatching { navFocusRequester.requestFocus() }
                             return@onKeyEvent true
                         }
@@ -316,6 +460,7 @@ fun HomeContent(
                     }
                 },
             ) { screen ->
+                val scrollSignal = tabScrollSignals[screen] ?: 0
                 tabContentState.SaveableStateProvider(screen) {
                     when (screen) {
                         HomeTopNavItem.Recommend ->
@@ -325,6 +470,7 @@ fun HomeContent(
                                 focusSaver = focusSaver,
                                 onFocusTopNav = { navFocusRequester.requestFocus() },
                                 onTabBoundary = switchTabAtBoundary,
+                                scrollToTopSignal = scrollSignal,
                             )
                         HomeTopNavItem.Popular ->
                             PopularScreen(
@@ -332,6 +478,7 @@ fun HomeContent(
                                 navController = navController,
                                 focusSaver = focusSaver,
                                 onTabBoundary = switchTabAtBoundary,
+                                scrollToTopSignal = scrollSignal,
                             )
                         HomeTopNavItem.History ->
                             dev.frost819.newbv.app.ui.screen.personal.HistoryScreen(
@@ -339,6 +486,7 @@ fun HomeContent(
                                 navController = navController,
                                 focusSaver = focusSaver,
                                 onTabBoundary = switchTabAtBoundary,
+                                scrollToTopSignal = scrollSignal,
                             )
                         HomeTopNavItem.ToView ->
                             dev.frost819.newbv.app.ui.screen.personal.ToViewScreen(
@@ -346,6 +494,7 @@ fun HomeContent(
                                 navController = navController,
                                 focusSaver = focusSaver,
                                 onTabBoundary = switchTabAtBoundary,
+                                scrollToTopSignal = scrollSignal,
                             )
                         // 动态 Tab 已从首页移除；保留分支以穷尽枚举（偏好兼容旧数据）
                         HomeTopNavItem.Dynamics ->
@@ -353,6 +502,7 @@ fun HomeContent(
                                 viewModel = viewModel,
                                 navController = navController,
                                 focusSaver = focusSaver,
+                                scrollToTopSignal = scrollSignal,
                             )
                     }
                 }

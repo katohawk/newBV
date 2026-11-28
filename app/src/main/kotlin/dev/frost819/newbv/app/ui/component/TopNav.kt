@@ -24,6 +24,11 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
@@ -45,6 +50,7 @@ import dev.frost819.newbv.core.focus.touchClickable
  * @param onSelectedChanged Tab 焦点切换回调。
  * @param onClick Tab 点击回调。
  * @param selectedTabFocusRequester 当前选中 Tab 的焦点入口，用于内容为空时回退。
+ * @param onFocusLeft 在最左侧 Tab 按左键时的回调，用于精准回到侧栏当前选中项。
  */
 @Suppress("UNUSED_PARAMETER")
 @Composable
@@ -56,6 +62,7 @@ fun TopNav(
     onSelectedChanged: (TopNavItem) -> Unit = {},
     onClick: (TopNavItem) -> Unit = {},
     selectedTabFocusRequester: FocusRequester? = null,
+    onFocusLeft: (() -> Unit)? = null,
 ) {
     val defaultFocusRequester = remember { FocusRequester() }
     val focusRequester = selectedTabFocusRequester ?: defaultFocusRequester
@@ -78,9 +85,25 @@ fun TopNav(
             separator = { Spacer(modifier = Modifier.width(12.dp)) },
         ) {
             items.forEachIndexed { index, tab ->
+                val tabModifier =
+                    Modifier
+                        .then(if (index == selectedIndex) Modifier.focusRequester(focusRequester) else Modifier)
+                        .then(
+                            if (index == 0 && onFocusLeft != null) {
+                                Modifier.onPreviewKeyEvent { event ->
+                                    if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionLeft) {
+                                        onFocusLeft()
+                                        true
+                                    } else {
+                                        false
+                                    }
+                                }
+                            } else {
+                                Modifier
+                            },
+                        )
                 NavItemTab(
-                    modifier =
-                        if (index == selectedIndex) Modifier.focusRequester(focusRequester) else Modifier,
+                    modifier = tabModifier,
                     topNavItem = tab,
                     selected = index == selectedIndex,
                     onFocus = {

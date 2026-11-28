@@ -1,5 +1,6 @@
 package dev.frost819.newbv.app.ui.screen.search
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -34,9 +35,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.Icon
@@ -69,17 +72,38 @@ fun SearchInputContent(
     focusRequester: FocusRequester,
     focusSaver: FocusSaver,
     onSearch: (String) -> Unit,
+    onFocusLeftNav: () -> Unit = {},
     isActive: Boolean = true,
+    contentFocusRequestId: Int = 0,
+    onContentFocusHandled: () -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    var focusOnContent by remember { mutableStateOf(false) }
+
     LaunchedEffect(isActive) {
         if (isActive) viewModel.refresh()
+    }
+
+    LaunchedEffect(contentFocusRequestId, isActive) {
+        if (!isActive || contentFocusRequestId == 0) return@LaunchedEffect
+        repeat(6) {
+            withFrameNanos { }
+            if (runCatching { focusRequester.requestFocus() }.getOrDefault(false)) {
+                return@repeat
+            }
+        }
+        onContentFocusHandled()
+    }
+
+    BackHandler(enabled = isActive && focusOnContent) {
+        onFocusLeftNav()
     }
 
     Row(
         modifier =
             modifier
                 .fillMaxSize()
+                .onFocusChanged { focusOnContent = it.hasFocus }
                 .padding(start = 24.dp, top = 24.dp, end = 24.dp)
                 .horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(20.dp),

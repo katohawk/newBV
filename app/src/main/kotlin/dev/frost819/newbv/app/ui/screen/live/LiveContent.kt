@@ -1,5 +1,6 @@
 package dev.frost819.newbv.app.ui.screen.live
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,22 +19,28 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForwardIos
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
@@ -57,10 +64,12 @@ import dev.frost819.newbv.app.ui.component.livecard.LiveRoomCard
 import dev.frost819.newbv.app.ui.navigation.LiveAreaRoute
 import dev.frost819.newbv.app.ui.navigation.LiveFollowRoute
 import dev.frost819.newbv.app.ui.navigation.LivePlayerRoute
+import dev.frost819.newbv.app.ui.screen.main.buildContentEntryFocusKeys
 import dev.frost819.newbv.app.viewmodel.live.LiveHomeViewModel
 import dev.frost819.newbv.biliapi.http.entity.live.LiveAreaParent
 import dev.frost819.newbv.core.focus.touchClickable
 import kotlinx.coroutines.flow.distinctUntilChanged
+import androidx.compose.foundation.lazy.itemsIndexed as lazyRowItemsIndexed
 
 /**
  * 直播浏览页（上→下：我的关注 → 推荐分区 → 推荐信息流）。
@@ -78,19 +87,76 @@ fun LiveContent(
     navFocusRequester: FocusRequester,
     navController: NavController,
     focusSaver: FocusSaver,
+    onFocusLeftNav: () -> Unit = {},
     isActive: Boolean = true,
+    contentFocusRequestId: Int = 0,
+    onContentFocusHandled: () -> Unit = {},
     viewModel: LiveHomeViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsState()
+    var focusOnContent by remember { mutableStateOf(false) }
+    var scrollToTopSignal by remember { mutableIntStateOf(0) }
+    val gridState = rememberLazyGridState()
 
+    // 切回直播页时，已有数据的区块不再并发清空重拉，避免画面闪动丢焦；菜单键可手动强制刷新。
     LaunchedEffect(isActive) {
         if (isActive) {
-            if (!state.followLoading) viewModel.loadFollowLive()
-            if (!state.areaLoading) viewModel.loadAreaList()
-            if (!state.recommendLoading) viewModel.loadRecommend()
+            if (state.followItems.isEmpty() && !state.followLoading && !state.followError) {
+                viewModel.loadFollowLive()
+            }
+            if (state.areaList.isEmpty() && !state.areaLoading && !state.areaError) {
+                viewModel.loadAreaList()
+            }
+            if (state.recommendItems.isEmpty() && !state.recommendLoading && !state.recommendError) {
+                viewModel.loadRecommend()
+            }
         }
     }
-    val gridState = rememberLazyGridState()
+
+    LaunchedEffect(scrollToTopSignal) {
+        if (scrollToTopSignal > 0) {
+            gridState.scrollToItem(0)
+        }
+    }
+
+    val firstLiveCardKey =
+        state.followItems.firstOrNull()?.let { "live_follow_${it.roomId}" }
+            ?: state.recommendItems.firstOrNull()?.let { "live_rec_${it.roomId}" }
+
+    // 侧栏按右键或确认键进入直播页时，优先直达上次聚焦或第一张直播卡片，最后才兜底到「更多」按钮。
+    LaunchedEffect(contentFocusRequestId, isActive) {
+        if (!isActive || contentFocusRequestId == 0) return@LaunchedEffect
+        val candidates =
+            buildContentEntryFocusKeys(
+                savedKey = focusSaver.savedKeyValue(),
+                expectedPrefix = "live_",
+                firstItemKey = firstLiveCardKey,
+            )
+        var focused = false
+        if (candidates.isNotEmpty()) {
+            repeat(6) {
+                withFrameNanos { }
+                focused =
+                    candidates.any { key ->
+                        runCatching { focusSaver.focusRequesterFor(key).requestFocus() }.getOrDefault(false)
+                    }
+                if (focused) return@repeat
+            }
+        }
+        if (!focused) {
+            withFrameNanos { }
+            runCatching { navFocusRequester.requestFocus() }
+        }
+        onContentFocusHandled()
+    }
+
+    BackHandler(enabled = isActive && focusOnContent) {
+        if (focusSaver.savedKeyValue().startsWith("live_")) {
+            focusSaver.clearFocusedKey()
+        }
+        scrollToTopSignal++
+        onFocusLeftNav()
+    }
 
     LaunchedEffect(gridState) {
         snapshotFlow {
@@ -110,11 +176,19 @@ fun LiveContent(
     }
 
     TvLazyVerticalGrid(
+        onHorizontalBoundary = { step ->
+            if (step < 0) onFocusLeftNav()
+        },
         modifier =
             Modifier
                 .fillMaxSize()
+                .onFocusChanged { focusOnContent = it.hasFocus }
                 .onKeyEvent { event ->
-                    if (event.key == Key.Menu && event.type == KeyEventType.KeyUp) {
+                    if (event.key == Key.Menu &&
+                        event.type == KeyEventType.KeyDown &&
+                        event.nativeKeyEvent.repeatCount == 0
+                    ) {
+                        scrollToTopSignal++
                         viewModel.loadFollowLive()
                         viewModel.loadAreaList()
                         viewModel.loadRecommend()
@@ -134,6 +208,7 @@ fun LiveContent(
                 focusRequester = navFocusRequester,
                 focusSaver = focusSaver,
                 followTotal = state.followTotal,
+                onFocusLeftNav = onFocusLeftNav,
                 onMoreClick = { navController.navigate(LiveFollowRoute) },
             )
         }
@@ -167,6 +242,7 @@ fun LiveContent(
             itemsIndexed(
                 items = state.followItems.take(4),
                 key = { _, item -> "follow_${item.roomId}" },
+                contentType = { _, _ -> "live_follow_card" },
             ) { _, item ->
                 LiveRoomCard(
                     modifier = Modifier.focusSaverItem(focusSaver, "live_follow_${item.roomId}"),
@@ -189,6 +265,7 @@ fun LiveContent(
             AreaSection(
                 areas = state.areaList,
                 focusSaver = focusSaver,
+                onFocusLeftNav = onFocusLeftNav,
                 onAreaClick = { area ->
                     navController.navigate(
                         LiveAreaRoute(
@@ -214,6 +291,7 @@ fun LiveContent(
         itemsIndexed(
             items = state.recommendItems,
             key = { _, item -> "rec_${item.roomId}" },
+            contentType = { _, _ -> "live_rec_card" },
         ) { _, item ->
             LiveRoomCard(
                 modifier = Modifier.focusSaverItem(focusSaver, "live_rec_${item.roomId}"),
@@ -253,6 +331,7 @@ private fun FollowHeader(
     focusRequester: FocusRequester,
     focusSaver: FocusSaver,
     followTotal: Int,
+    onFocusLeftNav: () -> Unit,
     onMoreClick: () -> Unit,
 ) {
     Row(
@@ -278,7 +357,14 @@ private fun FollowHeader(
                 Modifier
                     .focusRequester(focusRequester)
                     .focusSaverItem(focusSaver, "live_follow_more")
-                    .touchClickable(onClick = onMoreClick),
+                    .onPreviewKeyEvent { event ->
+                        if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionLeft) {
+                            onFocusLeftNav()
+                            true
+                        } else {
+                            false
+                        }
+                    }.touchClickable(onClick = onMoreClick),
             onClick = onMoreClick,
             shape = ClickableSurfaceDefaults.shape(shape = MaterialTheme.shapes.small),
             colors =
@@ -315,6 +401,7 @@ private fun FollowHeader(
 private fun AreaSection(
     areas: List<LiveAreaParent>,
     focusSaver: FocusSaver,
+    onFocusLeftNav: () -> Unit,
     onAreaClick: (LiveAreaParent) -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -333,9 +420,25 @@ private fun AreaSection(
             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            items(areas) { area ->
+            lazyRowItemsIndexed(areas, key = { _, area -> area.id }) { index, area ->
                 AreaMiniCard(
-                    modifier = Modifier.focusSaverItem(focusSaver, "live_area_${area.id}"),
+                    modifier =
+                        Modifier
+                            .focusSaverItem(focusSaver, "live_area_${area.id}")
+                            .then(
+                                if (index == 0) {
+                                    Modifier.onPreviewKeyEvent { event ->
+                                        if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionLeft) {
+                                            onFocusLeftNav()
+                                            true
+                                        } else {
+                                            false
+                                        }
+                                    }
+                                } else {
+                                    Modifier
+                                },
+                            ),
                     area = area,
                     onClick = { onAreaClick(area) },
                 )

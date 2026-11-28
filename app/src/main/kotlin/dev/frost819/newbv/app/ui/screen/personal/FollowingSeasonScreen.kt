@@ -60,6 +60,8 @@ import kotlinx.coroutines.flow.filter
  * @param viewModel 个人页 ViewModel。
  * @param navController 导航控制器。
  * @param focusSaver 焦点恢复器（由 MainScreen 共享传入）。
+ * @param onTabBoundary 卡片行左右边界的 Tab 切换回调；null 保留默认导航。
+ * @param scrollToTopSignal 递增时将列表滚回顶部第一项。
  */
 @Composable
 fun FollowingSeasonScreen(
@@ -67,10 +69,18 @@ fun FollowingSeasonScreen(
     viewModel: PersonalViewModel,
     navController: NavController,
     focusSaver: FocusSaver,
+    onTabBoundary: ((Int) -> Unit)? = null,
+    scrollToTopSignal: Int = 0,
 ) {
     val state by viewModel.uiState.collectAsState()
     val gridState = rememberLazyGridState()
     var showFilter by remember { mutableStateOf(false) }
+
+    LaunchedEffect(scrollToTopSignal) {
+        if (scrollToTopSignal > 0) {
+            gridState.scrollToItem(0)
+        }
+    }
 
     if (state.followingSeasons.isEmpty() && !state.followingLoading && !state.followingError) {
         Box(
@@ -103,7 +113,10 @@ fun FollowingSeasonScreen(
             modifier
                 .fillMaxSize()
                 .onPreviewKeyEvent { event ->
-                    if (event.key == Key.Menu && event.type == KeyEventType.KeyUp) {
+                    if (event.key == Key.Menu &&
+                        event.type == KeyEventType.KeyDown &&
+                        event.nativeKeyEvent.repeatCount == 0
+                    ) {
                         showFilter = true
                         return@onPreviewKeyEvent true
                     }
@@ -111,6 +124,7 @@ fun FollowingSeasonScreen(
                 },
     ) {
         TvLazyVerticalGrid(
+            onHorizontalBoundary = onTabBoundary,
             state = gridState,
             columns = GridCells.Fixed(5),
             contentPadding = PaddingValues(24.dp),
@@ -141,7 +155,8 @@ fun FollowingSeasonScreen(
 
             itemsIndexed(
                 items = state.followingSeasons,
-                key = { _, item -> item.seasonId },
+                key = { index, item -> "${item.seasonId}_$index" },
+                contentType = { _, _ -> "following_season" },
             ) { index, item ->
                 val cardData =
                     remember(item) {

@@ -97,6 +97,7 @@ private data class FavoriteFocusChange(
  *
  * @param onTabBoundary 视频行左右边界的 Tab 切换回调；null 保留默认导航。
  * @param onFocusTopNav 删除最后一张卡片后将焦点退回顶部导航。
+ * @param scrollToTopSignal 递增时将列表滚回顶部第一项。
  */
 @Composable
 fun RecommendScreen(
@@ -106,10 +107,17 @@ fun RecommendScreen(
     focusSaver: FocusSaver,
     onTabBoundary: ((Int) -> Unit)? = null,
     onFocusTopNav: () -> Unit = {},
+    scrollToTopSignal: Int = 0,
 ) {
     val state by viewModel.uiState.collectAsState()
     val gridState = rememberLazyGridState()
     val watchLaterViewModel: WatchLaterViewModel = hiltViewModel()
+
+    LaunchedEffect(scrollToTopSignal) {
+        if (scrollToTopSignal > 0) {
+            gridState.scrollToItem(0)
+        }
+    }
 
     CollectWatchLaterEffects(watchLaterViewModel)
 

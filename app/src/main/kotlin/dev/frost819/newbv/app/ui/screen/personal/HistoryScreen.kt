@@ -44,6 +44,7 @@ import kotlinx.coroutines.flow.filter
  * @param navController 导航控制器。
  * @param focusSaver 焦点恢复器（由 MainScreen 共享传入）。
  * @param onTabBoundary 视频行左右边界的 Tab 切换回调；null 保留默认导航。
+ * @param scrollToTopSignal 递增时将列表滚回顶部第一项。
  */
 @Composable
 fun HistoryScreen(
@@ -52,10 +53,17 @@ fun HistoryScreen(
     navController: NavController,
     focusSaver: FocusSaver,
     onTabBoundary: ((Int) -> Unit)? = null,
+    scrollToTopSignal: Int = 0,
 ) {
     val state by viewModel.uiState.collectAsState()
     val gridState = rememberLazyGridState()
     val watchLaterViewModel: WatchLaterViewModel = hiltViewModel()
+
+    LaunchedEffect(scrollToTopSignal) {
+        if (scrollToTopSignal > 0) {
+            gridState.scrollToItem(0)
+        }
+    }
 
     CollectWatchLaterEffects(watchLaterViewModel)
 

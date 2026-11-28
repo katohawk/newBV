@@ -1,5 +1,6 @@
 package dev.frost819.newbv.app.ui.screen.ugc
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -12,11 +13,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -38,6 +41,10 @@ import dev.frost819.newbv.app.ui.component.focusSaverItem
 import dev.frost819.newbv.app.ui.component.videocard.SmallVideoCard
 import dev.frost819.newbv.app.ui.component.videocard.VideoCardData
 import dev.frost819.newbv.app.ui.navigation.navigateFromVideoCard
+import dev.frost819.newbv.app.ui.screen.main.MainBackAction
+import dev.frost819.newbv.app.ui.screen.main.MainFocusZone
+import dev.frost819.newbv.app.ui.screen.main.buildContentEntryFocusKeys
+import dev.frost819.newbv.app.ui.screen.main.resolveMainBackAction
 import dev.frost819.newbv.app.util.formatHourMinSec
 import dev.frost819.newbv.app.util.toWanString
 import dev.frost819.newbv.app.viewmodel.ugc.UgcViewModel
@@ -92,16 +99,24 @@ fun UgcContent(
     navFocusRequester: FocusRequester,
     navController: NavController,
     focusSaver: FocusSaver,
+    onFocusLeftNav: () -> Unit = {},
     isActive: Boolean = true,
+    contentFocusRequestId: Int = 0,
+    onContentFocusHandled: () -> Unit = {},
     viewModel: UgcViewModel = hiltViewModel(),
 ) {
     var selectedTab by rememberSaveable { mutableStateOf(UgcTabItem.Douga) }
     var activeTab by rememberSaveable { mutableStateOf(UgcTabItem.Douga) }
     var focusOnContent by remember { mutableStateOf(false) }
+    var navHasFocus by remember { mutableStateOf(false) }
+    var scrollToTopSignal by remember { mutableIntStateOf(0) }
     val uiState by viewModel.uiState.collectAsState()
 
+    // 已有数据时切回分区页不再清空重刷，保留浏览位置；手动点击 Tab 或按菜单键才刷新。
     LaunchedEffect(isActive) {
-        if (isActive && !uiState.loading) viewModel.refresh()
+        if (isActive && uiState.items.isEmpty() && !uiState.loading && !uiState.error) {
+            viewModel.refresh()
+        }
     }
 
     // 顶栏 15 分区焦点快速划过时防抖 150ms，避免经过中间分区就立刻重建列表并拉流。
@@ -109,17 +124,68 @@ fun UgcContent(
         if (selectedTab != activeTab) {
             delay(150)
             activeTab = selectedTab
+            scrollToTopSignal++
             viewModel.switchType(selectedTab.ugcTypeV2)
+        }
+    }
+
+    LaunchedEffect(contentFocusRequestId, isActive) {
+        if (!isActive || contentFocusRequestId == 0) return@LaunchedEffect
+        val firstKey = if (uiState.items.isNotEmpty()) "ugc_0" else null
+        val candidates =
+            buildContentEntryFocusKeys(
+                savedKey = focusSaver.savedKeyValue(),
+                expectedPrefix = "ugc_",
+                firstItemKey = firstKey,
+            )
+        var focused = false
+        if (candidates.isNotEmpty()) {
+            repeat(6) {
+                withFrameNanos { }
+                focused =
+                    candidates.any { key ->
+                        runCatching { focusSaver.focusRequesterFor(key).requestFocus() }.getOrDefault(false)
+                    }
+                if (focused) return@repeat
+            }
+        }
+        if (!focused) {
+            withFrameNanos { }
+            runCatching { navFocusRequester.requestFocus() }
+        }
+        onContentFocusHandled()
+    }
+
+    BackHandler(enabled = isActive && (focusOnContent || navHasFocus)) {
+        when (
+            resolveMainBackAction(
+                focusZone = if (focusOnContent) MainFocusZone.Content else MainFocusZone.TopNav,
+                hasTopNav = true,
+            )
+        ) {
+            MainBackAction.FocusTopNavAndScrollTop -> {
+                if (focusSaver.savedKeyValue().startsWith("ugc_")) {
+                    focusSaver.clearFocusedKey()
+                }
+                scrollToTopSignal++
+                runCatching { navFocusRequester.requestFocus() }
+            }
+            MainBackAction.FocusLeftDrawer -> onFocusLeftNav()
+            MainBackAction.ExitPrompt -> Unit
         }
     }
 
     Material3Scaffold(
         topBar = {
             TopNav(
-                modifier = Modifier.focusRequester(navFocusRequester),
+                modifier =
+                    Modifier
+                        .focusRequester(navFocusRequester)
+                        .onFocusChanged { navHasFocus = it.hasFocus },
                 items = UgcTabItem.entries.toList(),
                 selectedIndex = UgcTabItem.entries.indexOf(selectedTab),
                 isLargePadding = !focusOnContent,
+                onFocusLeft = onFocusLeftNav,
                 onSelectedChanged = { nav ->
                     val tab = nav as UgcTabItem
                     if (tab != selectedTab) {
@@ -129,6 +195,7 @@ fun UgcContent(
                 onClick = { nav ->
                     val tab = nav as UgcTabItem
                     selectedTab = tab
+                    scrollToTopSignal++
                     if (activeTab != tab) {
                         activeTab = tab
                         viewModel.switchType(tab.ugcTypeV2)
@@ -149,6 +216,7 @@ fun UgcContent(
                             event.type == KeyEventType.KeyDown &&
                             event.nativeKeyEvent.repeatCount == 0
                         ) {
+                            scrollToTopSignal++
                             viewModel.refresh()
                             runCatching { navFocusRequester.requestFocus() }
                             return@onKeyEvent true
@@ -160,6 +228,8 @@ fun UgcContent(
                 viewModel = viewModel,
                 navController = navController,
                 focusSaver = focusSaver,
+                onFocusLeftNav = onFocusLeftNav,
+                scrollToTopSignal = scrollToTopSignal,
             )
         }
     }
@@ -175,9 +245,17 @@ private fun UgcGrid(
     viewModel: UgcViewModel,
     navController: NavController,
     focusSaver: FocusSaver,
+    onFocusLeftNav: () -> Unit,
+    scrollToTopSignal: Int,
 ) {
     val state by viewModel.uiState.collectAsState()
     val gridState = rememberLazyGridState()
+
+    LaunchedEffect(scrollToTopSignal) {
+        if (scrollToTopSignal > 0) {
+            gridState.scrollToItem(0)
+        }
+    }
 
     LaunchedEffect(gridState) {
         snapshotFlow {
@@ -193,6 +271,9 @@ private fun UgcGrid(
     }
 
     TvLazyVerticalGrid(
+        onHorizontalBoundary = { step ->
+            if (step < 0) onFocusLeftNav()
+        },
         state = gridState,
         columns = GridCells.Fixed(4),
         contentPadding = PaddingValues(24.dp),

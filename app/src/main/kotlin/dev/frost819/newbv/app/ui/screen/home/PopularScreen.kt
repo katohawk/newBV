@@ -38,6 +38,7 @@ import kotlinx.coroutines.flow.filter
  * 4 列网格 + 无限滚动，距离底部 20 条时触发加载更多。
  *
  * @param onTabBoundary 视频行左右边界的 Tab 切换回调；null 保留默认导航。
+ * @param scrollToTopSignal 递增时将列表滚回顶部第一项。
  */
 @Composable
 fun PopularScreen(
@@ -46,10 +47,17 @@ fun PopularScreen(
     navController: NavController,
     focusSaver: FocusSaver,
     onTabBoundary: ((Int) -> Unit)? = null,
+    scrollToTopSignal: Int = 0,
 ) {
     val state by viewModel.uiState.collectAsState()
     val gridState = rememberLazyGridState()
     val watchLaterViewModel: WatchLaterViewModel = hiltViewModel()
+
+    LaunchedEffect(scrollToTopSignal) {
+        if (scrollToTopSignal > 0) {
+            gridState.scrollToItem(0)
+        }
+    }
 
     CollectWatchLaterEffects(watchLaterViewModel)
 
