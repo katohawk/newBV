@@ -3,45 +3,46 @@ package dev.frost819.newbv.biliapi.http.entity.home
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 
 @Serializable
 data class RcmdIndexData(
-    val config: Config,
+    val config: Config = Config(),
     @SerialName("interest_choose")
     val interestChoose: JsonElement? = null,
-    val items: List<RcmdItem>,
+    val items: List<RcmdItem> = emptyList(),
 ) {
     @Serializable
     data class Config(
         @SerialName("auto_refresh_by_behavior")
         val autoRefreshByBehavior: Int? = null,
         @SerialName("auto_refresh_time")
-        val autoRefreshTime: Int,
+        val autoRefreshTime: Int = 0,
         @SerialName("auto_refresh_time_by_active")
-        val autoRefreshTimeByActive: Int,
+        val autoRefreshTimeByActive: Int = 0,
         @SerialName("auto_refresh_time_by_appear")
-        val autoRefreshTimeByAppear: Int,
+        val autoRefreshTimeByAppear: Int = 0,
         @SerialName("auto_refresh_time_by_behavior")
         val autoRefreshTimeByBehavior: Int? = null,
         @SerialName("autoplay_card")
-        val autoplayCard: Int,
+        val autoplayCard: Int = 0,
         @SerialName("card_density_exp")
-        val cardDensityExp: Int,
-        val column: Int,
+        val cardDensityExp: Int = 0,
+        val column: Int = 0,
         @SerialName("enable_rcmd_guide")
-        val enableRcmdGuide: Boolean,
+        val enableRcmdGuide: Boolean = false,
         @SerialName("feed_clean_abtest")
-        val feedCleanAbtest: Int,
+        val feedCleanAbtest: Int = 0,
         @SerialName("history_cache_size")
         val historyCacheSize: Int? = null,
         @SerialName("home_transfer_test")
-        val homeTransferTest: Int,
+        val homeTransferTest: Int = 0,
         @SerialName("inline_sound")
-        val inlineSound: Int,
+        val inlineSound: Int = 0,
         @SerialName("is_back_to_homepage")
-        val isBackToHomepage: Boolean,
+        val isBackToHomepage: Boolean = false,
         @SerialName("show_inline_danmaku")
-        val showInlineDanmaku: Int,
+        val showInlineDanmaku: Int = 0,
         @SerialName("single_autoplay_flag")
         val singleAutoplayFlag: Int? = null,
         @SerialName("small_cover_wh_ratio")
@@ -49,27 +50,27 @@ data class RcmdIndexData(
         @SerialName("space_enlarge_exp")
         val spaceEnlargeExp: Int? = null,
         @SerialName("story_mode_v2_guide_exp")
-        val storyModeV2GuideExp: Int,
-        val toast: JsonElement,
+        val storyModeV2GuideExp: Int = 0,
+        val toast: JsonElement = JsonNull,
         @SerialName("trigger_loadmore_left_line_num")
         val triggerLoadmoreLeftLineNum: Int? = null,
         @SerialName("video_mode")
         val videoMode: Int? = null,
         @SerialName("visible_area")
-        val visibleArea: Int,
+        val visibleArea: Int = 0,
     )
 
     @Serializable
     data class RcmdItem(
         // @SerialName("ad_info")
         // val adInfo: AdInfo,
-        val args: Args,
+        val args: Args = Args(),
         @SerialName("can_play")
         val canPlay: Int? = null,
         @SerialName("card_goto")
-        val cardGoto: String,
+        val cardGoto: String = "",
         @SerialName("card_type")
-        val cardType: String,
+        val cardType: String = "",
         val cover: String? = null,
         @SerialName("cover_left_1_content_description")
         val coverLeft1ContentDescription: String? = null,
@@ -113,7 +114,7 @@ data class RcmdIndexData(
         @SerialName("three_point")
         val threePoint: ThreePoint? = null,
         @SerialName("three_point_v2")
-        val threePointV2: List<ThreePointV2>,
+        val threePointV2: List<ThreePointV2> = emptyList(),
         val title: String? = null,
         @SerialName("track_id")
         val trackId: String? = null,

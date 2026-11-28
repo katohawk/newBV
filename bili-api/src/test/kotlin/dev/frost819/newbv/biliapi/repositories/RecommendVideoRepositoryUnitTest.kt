@@ -221,60 +221,116 @@ class RecommendVideoRepositoryUnitTest {
     // ------------------------------------------------------------------
 
     @Test
-    fun `getRecommendVideos App calls getFeedIndex with accessKey`() =
+    fun `getRecommendVideos App calls getFeedIndex with accessKey buvid and phone pagination flags`() =
         runTest {
             authRepository.accessToken = "test-access-token"
-            coEvery { BiliHttpApi.getFeedIndex(any(), any()) } returns
+            authRepository.buvid = "XY_TEST_BUVID"
+            coEvery { BiliHttpApi.getFeedIndex(any(), any(), any(), any(), any(), any()) } returns
                 BiliResponse(code = 0, message = "", data = fakeRcmdIndexData(emptyList()))
 
             repository.getRecommendVideos(page = RecommendPage(), preferApiType = ApiType.App)
 
-            coVerify { BiliHttpApi.getFeedIndex(any(), eq("test-access-token")) }
+            coVerify {
+                BiliHttpApi.getFeedIndex(
+                    idx = eq(0),
+                    accessKey = eq("test-access-token"),
+                    pull = eq(true),
+                    flush = eq(0),
+                    loginEvent = eq(1),
+                    buvid = eq("XY_TEST_BUVID"),
+                )
+            }
         }
 
     @Test
-    fun `getRecommendVideos App maps items and advances nextPage`() =
+    fun `getRecommendVideos App maps av and vertical_av items and advances descending cursor`() =
         runTest {
             authRepository.accessToken = "test-access-token"
-            val rcmdData = fakeRcmdIndexData(listOf(fakeAppRcmdItem(idx = 1), fakeAppRcmdItem(idx = 2)))
-            coEvery { BiliHttpApi.getFeedIndex(any(), any()) } returns
+            val rcmdData =
+                fakeRcmdIndexData(
+                    listOf(
+                        fakeAppRcmdItem(idx = 200),
+                        fakeAppRcmdItem(idx = 199).copy(cardGoto = "vertical_av"),
+                    ),
+                )
+            coEvery { BiliHttpApi.getFeedIndex(any(), any(), any(), any(), any(), any()) } returns
                 BiliResponse(code = 0, message = "", data = rcmdData)
 
             val result =
                 repository.getRecommendVideos(
-                    page = RecommendPage(nextAppIdx = 1),
+                    page = RecommendPage(nextAppIdx = 0),
                     preferApiType = ApiType.App,
                 )
 
             assertThat(result.items).hasSize(2)
-            assertThat(result.items[0].title).isEqualTo("app-rcmd-1")
-            assertThat(result.items[1].title).isEqualTo("app-rcmd-2")
-            assertThat(result.nextPage.nextAppIdx).isEqualTo(3)
+            assertThat(result.items[0].title).isEqualTo("app-rcmd-200")
+            assertThat(result.items[1].title).isEqualTo("app-rcmd-199")
+            assertThat(result.nextPage.nextAppIdx).isEqualTo(199)
+            assertThat(result.nextPage.appPull).isFalse()
+            assertThat(result.nextPage.appLoginEvent).isEqualTo(0)
         }
 
     @Test
     fun `getRecommendVideos App advances cursor from raw items when all filtered out`() =
         runTest {
             authRepository.accessToken = "test-access-token"
-            // 两个卡片都不是 av，会被过滤掉；游标应基于原始列表的最后 idx(9) 推进到 10，
-            // 而不是停留原地导致重复请求同一页
+            // 两个卡片都不是视频，会被过滤掉；游标应基于原始列表最后一条 idx(105) 推进，
+            // 并切为 pull=false 向下翻页，避免重复请求同一页
             val raw =
                 listOf(
-                    fakeAppRcmdItem(idx = 5).copy(cardGoto = "live"),
-                    fakeAppRcmdItem(idx = 9).copy(cardGoto = "bangumi"),
+                    fakeAppRcmdItem(idx = 109).copy(cardGoto = "live"),
+                    fakeAppRcmdItem(idx = 105).copy(cardGoto = "bangumi"),
                 )
-            coEvery { BiliHttpApi.getFeedIndex(any(), any()) } returns
+            coEvery { BiliHttpApi.getFeedIndex(any(), any(), any(), any(), any(), any()) } returns
                 BiliResponse(code = 0, message = "", data = fakeRcmdIndexData(raw))
 
             val result =
                 repository.getRecommendVideos(
-                    page = RecommendPage(nextAppIdx = 1),
+                    page = RecommendPage(nextAppIdx = 0),
                     preferApiType = ApiType.App,
                 )
 
             assertThat(result.items).isEmpty()
-            assertThat(result.nextPage.nextAppIdx).isEqualTo(10)
+            assertThat(result.nextPage.nextAppIdx).isEqualTo(105)
+            assertThat(result.nextPage.appPull).isFalse()
         }
+
+    @Test
+    fun `RcmdIndexData decodes mobile android config without inline_sound field`() {
+        val rawJson =
+            """
+            {
+              "config": {
+                "column": 4,
+                "auto_refresh_time": 1200,
+                "enable_rcmd_guide": true
+              },
+              "items": [
+                {
+                  "card_type": "small_cover_v2",
+                  "card_goto": "av",
+                  "idx": 1795847719,
+                  "title": "mobile-video",
+                  "cover": "https://i0.hdslb.com/bfs/archive/test.jpg",
+                  "args": { "aid": 123456, "up_id": 77, "up_name": "tester" }
+                }
+              ]
+            }
+            """.trimIndent()
+        val parsed =
+            kotlinx.serialization.json
+                .Json { ignoreUnknownKeys = true }
+                .decodeFromString<RcmdIndexData>(rawJson)
+
+        assertThat(parsed.config.column).isEqualTo(4)
+        assertThat(parsed.config.inlineSound).isEqualTo(0)
+        assertThat(parsed.items).hasSize(1)
+        assertThat(
+            parsed.items
+                .first()
+                .args.aid,
+        ).isEqualTo(123456L)
+    }
 
     // ------------------------------------------------------------------
     // 测试夹具

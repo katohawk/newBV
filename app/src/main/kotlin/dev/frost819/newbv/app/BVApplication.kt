@@ -91,6 +91,7 @@ class BVApplication : Application() {
         val accessToken = Prefs.accessToken
 
         authRepository.buvid3 = buvid3
+        authRepository.buvid = Prefs.buvid
         authRepository.deviceCookies = deviceCookies
         authRepository.sessionData = sessData
         authRepository.biliJct = biliJct

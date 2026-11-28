@@ -89,6 +89,7 @@ class HomeViewModel
 
         private var recommendNextPage = RecommendPage()
         private var popularNextPage = PopularVideoPage()
+        private var loadedApiType: BiliApiType = prefApiType()
         private var recommendJob: Job? = null
         private var popularJob: Job? = null
         private var recommendGeneration = 0
@@ -219,15 +220,24 @@ class HomeViewModel
          * 清空推荐数据并重新加载。
          */
         fun refreshRecommend() {
-            invalidateRecommend()
+            invalidateRecommend(appFlush = 5, appLoginEvent = 0)
             loadRecommend()
         }
 
-        private fun invalidateRecommend() {
+        private fun invalidateRecommend(
+            appFlush: Int = 0,
+            appLoginEvent: Int = 1,
+        ) {
             recommendGeneration++
             recommendJob?.cancel()
             recommendLoaded = false
-            recommendNextPage = RecommendPage()
+            recommendNextPage =
+                RecommendPage(
+                    nextAppIdx = 0,
+                    appPull = true,
+                    appFlush = appFlush,
+                    appLoginEvent = appLoginEvent,
+                )
             _uiState.update {
                 it.copy(
                     recommendItems = emptyList(),
@@ -307,6 +317,12 @@ class HomeViewModel
          * @param tab 当前可见的首页 Tab。
          */
         fun ensureLoaded(tab: HomeTopNavItem) {
+            val currentApiType = prefApiType()
+            if (currentApiType != loadedApiType) {
+                loadedApiType = currentApiType
+                invalidateRecommend()
+                invalidatePopular()
+            }
             when (tab) {
                 HomeTopNavItem.Recommend, HomeTopNavItem.Dynamics ->
                     if (!recommendLoaded && !_uiState.value.recommendError) loadRecommend()

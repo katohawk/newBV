@@ -92,20 +92,28 @@ class RecommendVideoRepository(
                         .item
                         .map { UgcItem.fromRcmdItem(it) }
 
-                // 推荐流没有对应 RPC，与原版一致走 App HTTP feed/index；
-                // 不能复用 Popular.Index，否则推荐和热门内容相同
+                // 推荐流走手机粉版 App HTTP feed/index（双列个性化流）：
+                // 首次/刷新 pull=true, idx=0；向下翻页 pull=false, idx=上一页末条递减游标（不 +1）。
                 ApiType.App -> {
                     val rawItems =
                         BiliHttpApi
                             .getFeedIndex(
                                 idx = page.nextAppIdx,
-                                accessKey = authRepository.accessToken,
+                                accessKey = authRepository.accessToken?.takeIf { it.isNotBlank() },
+                                pull = page.appPull,
+                                flush = page.appFlush,
+                                loginEvent = page.appLoginEvent,
+                                buvid = authRepository.buvid,
                             ).getResponseData()
                             .items
-                    appNextIdx = rawItems.lastOrNull()?.idx?.plus(1)
+                    appNextIdx = rawItems.lastOrNull()?.idx
                     rawItems
-                        .filter { it.cardGoto == "av" }
-                        .map { UgcItem.fromRcmdItem(it) }
+                        .filter { item ->
+                            (item.cardGoto == "av" || item.cardGoto == "vertical_av") &&
+                                (item.args.aid != null || item.playerArgs != null) &&
+                                !item.title.isNullOrBlank() &&
+                                !item.cover.isNullOrBlank()
+                        }.map { UgcItem.fromRcmdItem(it) }
                 }
             }
         val nextPage =
@@ -118,6 +126,9 @@ class RecommendVideoRepository(
                 ApiType.App ->
                     RecommendPage(
                         nextAppIdx = appNextIdx ?: page.nextAppIdx,
+                        appPull = false,
+                        appFlush = 5,
+                        appLoginEvent = 0,
                     )
             }
         return RecommendData(

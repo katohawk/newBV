@@ -22,9 +22,9 @@ data class UgcItem(
     companion object {
         fun fromRcmdItem(rcmdItem: RcmdIndexData.RcmdItem) =
             UgcItem(
-                aid = rcmdItem.args.aid ?: 0,
-                title = rcmdItem.title!!,
-                cover = rcmdItem.cover!!,
+                aid = rcmdItem.args.aid ?: rcmdItem.playerArgs?.aid ?: 0,
+                title = rcmdItem.title.orEmpty(),
+                cover = rcmdItem.cover.orEmpty(),
                 author = rcmdItem.args.upName ?: "",
                 authorMid = rcmdItem.args.upId,
                 play =

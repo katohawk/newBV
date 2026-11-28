@@ -10,4 +10,7 @@ data class RecommendData(
 data class RecommendPage(
     val nextWebIdx: Int = 1,
     val nextAppIdx: Int = 0,
+    val appPull: Boolean = true,
+    val appFlush: Int = 0,
+    val appLoginEvent: Int = 1,
 )

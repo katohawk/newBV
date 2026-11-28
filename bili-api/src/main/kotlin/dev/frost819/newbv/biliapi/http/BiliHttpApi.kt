@@ -2077,16 +2077,41 @@ object BiliHttpApi {
             }.body()
 
     /**
-     * 获取首页视频推荐列表（App）
+     * 获取首页视频推荐列表（App）。
+     *
+     * 对齐 Android 粉版手机客户端双列推荐流（`mobi_app=android` + `column=4` + `build` + `buvid`），
+     * 避免因缺参或 HD 平板标识落入降级推荐池导致内容与手机端差异过大。
      */
     suspend fun getFeedIndex(
         idx: Int = 0,
         accessKey: String? = null,
+        pull: Boolean = idx == 0,
+        flush: Int = 0,
+        loginEvent: Int = if (idx == 0) 1 else 0,
+        buvid: String? = null,
     ): BiliResponse<RcmdIndexData> =
         client
             .get("https://app.bilibili.com/x/v2/feed/index") {
+                header(
+                    io.ktor.http.HttpHeaders.UserAgent,
+                    "Mozilla/5.0 BiliDroid/8.43.0 (bbcallen@gmail.com) os/android " +
+                        "model/${BiliAppConf.model} mobi_app/android build/8430300 " +
+                        "channel/bili innerVer/8430310 osVer/${BiliAppConf.osVersion} network/${BiliAppConf.NETWORK}",
+                )
+                buvid?.takeIf { it.isNotBlank() }?.let { header("buvid", it) }
                 parameter("idx", idx)
-                accessKey?.let { parameter("access_key", it) }
+                parameter("pull", pull)
+                parameter("flush", flush)
+                parameter("login_event", loginEvent)
+                parameter("column", 4)
+                parameter("mobi_app", "android")
+                parameter("platform", "android")
+                parameter("device", "android")
+                parameter("build", 8430300)
+                parameter("c_locale", "zh_CN")
+                parameter("s_locale", "zh_CN")
+                parameter("ts", (System.currentTimeMillis() / 1000).toInt())
+                accessKey?.takeIf { it.isNotBlank() }?.let { parameter("access_key", it) }
             }.body()
 
     private suspend fun seasonIndexResult(

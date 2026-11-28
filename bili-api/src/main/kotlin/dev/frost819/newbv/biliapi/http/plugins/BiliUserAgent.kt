@@ -46,6 +46,8 @@ val BiliUserAgent: ClientPlugin<BiliUserAgentConfig> =
         val appUserAgent = pluginConfig.appUserAgent
         val webUserAgent = pluginConfig.webUserAgent
         onRequest { request, _ ->
+            // 允许单个接口按需覆盖 User-Agent（例如首页推荐对齐 Android 粉版手机客户端）
+            if (request.headers.contains(HttpHeaders.UserAgent)) return@onRequest
             val userAgent =
                 if (request.host == "app.bilibili.com" || request.host == "passport.bilibili.com") {
                     appUserAgent
