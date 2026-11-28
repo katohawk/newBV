@@ -107,7 +107,6 @@ fun VideoPlayerScreen(
     }
     var showInteractionDialog by remember { mutableStateOf(false) }
     var showCommentsDialog by remember { mutableStateOf(false) }
-    var resumeAfterComments by remember { mutableStateOf(false) }
     var resumeAfterInteraction by remember { mutableStateOf(false) }
 
     val videoShotCache = remember(uiState.videoShot, context) { VideoShotImageCache(context) }
@@ -135,23 +134,15 @@ fun VideoPlayerScreen(
             }
     }
 
-    // 打开评论面板：暂停播放与弹幕，并记录关闭后是否需要恢复
+    // 打开评论面板：保持视频与弹幕继续播放，支持边看边刷评论
     fun openComments() {
         logger.info { "[CARD] openComments aid=${uiState.aid}" }
-        resumeAfterComments = uiState.playerState == PlayerState.Playing
-        playerViewModel.pausePlayback()
-        danmakuViewModel.pause()
         showCommentsDialog = true
     }
 
-    // 关闭评论面板：返回键、面板按钮与自定义快捷键共用，避免恢复逻辑两套
+    // 关闭评论面板：返回键、面板按钮与自定义快捷键共用
     fun dismissComments() {
         showCommentsDialog = false
-        if (resumeAfterComments) {
-            playerViewModel.resumePlayback()
-            danmakuViewModel.play()
-        }
-        resumeAfterComments = false
     }
 
     // 打开互动面板：暂停播放与弹幕，并记录关闭后是否需要恢复

@@ -2089,14 +2089,18 @@ object BiliHttpApi {
         flush: Int = 0,
         loginEvent: Int = if (idx == 0) 1 else 0,
         buvid: String? = null,
+        mobiApp: String = "android",
+        build: Int = 8430300,
     ): BiliResponse<RcmdIndexData> =
         client
             .get("https://app.bilibili.com/x/v2/feed/index") {
+                val version = if (mobiApp == "android") "8.43.0" else BiliAppConf.APP_VERSION_NAME
+                val channel = if (mobiApp == "android") "bili" else BiliAppConf.CHANNEL
                 header(
                     io.ktor.http.HttpHeaders.UserAgent,
-                    "Mozilla/5.0 BiliDroid/8.43.0 (bbcallen@gmail.com) os/android " +
-                        "model/${BiliAppConf.model} mobi_app/android build/8430300 " +
-                        "channel/bili innerVer/8430310 osVer/${BiliAppConf.osVersion} network/${BiliAppConf.NETWORK}",
+                    "Mozilla/5.0 BiliDroid/$version (bbcallen@gmail.com) os/android " +
+                        "model/${BiliAppConf.model} mobi_app/$mobiApp build/$build " +
+                        "channel/$channel innerVer/$build osVer/${BiliAppConf.osVersion} network/${BiliAppConf.NETWORK}",
                 )
                 buvid?.takeIf { it.isNotBlank() }?.let { header("buvid", it) }
                 parameter("idx", idx)
@@ -2104,10 +2108,10 @@ object BiliHttpApi {
                 parameter("flush", flush)
                 parameter("login_event", loginEvent)
                 parameter("column", 4)
-                parameter("mobi_app", "android")
+                parameter("mobi_app", mobiApp)
                 parameter("platform", "android")
                 parameter("device", "android")
-                parameter("build", 8430300)
+                parameter("build", build)
                 parameter("c_locale", "zh_CN")
                 parameter("s_locale", "zh_CN")
                 parameter("ts", (System.currentTimeMillis() / 1000).toInt())

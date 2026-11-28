@@ -225,7 +225,7 @@ class RecommendVideoRepositoryUnitTest {
         runTest {
             authRepository.accessToken = "test-access-token"
             authRepository.buvid = "XY_TEST_BUVID"
-            coEvery { BiliHttpApi.getFeedIndex(any(), any(), any(), any(), any(), any()) } returns
+            coEvery { BiliHttpApi.getFeedIndex(any(), any(), any(), any(), any(), any(), any(), any()) } returns
                 BiliResponse(code = 0, message = "", data = fakeRcmdIndexData(emptyList()))
 
             repository.getRecommendVideos(page = RecommendPage(), preferApiType = ApiType.App)
@@ -238,8 +238,28 @@ class RecommendVideoRepositoryUnitTest {
                     flush = eq(0),
                     loginEvent = eq(1),
                     buvid = eq("XY_TEST_BUVID"),
+                    mobiApp = eq("android"),
+                    build = eq(8430300),
                 )
             }
+        }
+
+    @Test
+    fun `getRecommendVideos App falls back to android_hd when mobile android profile fails`() =
+        runTest {
+            authRepository.accessToken = "test-access-token"
+            coEvery {
+                BiliHttpApi.getFeedIndex(any(), any(), any(), any(), any(), any(), eq("android"), any())
+            } throws IllegalStateException("mobile profile rejected")
+            coEvery {
+                BiliHttpApi.getFeedIndex(any(), any(), any(), any(), any(), any(), eq("android_hd"), any())
+            } returns BiliResponse(code = 0, message = "", data = fakeRcmdIndexData(listOf(fakeAppRcmdItem(idx = 88))))
+
+            val result = repository.getRecommendVideos(page = RecommendPage(), preferApiType = ApiType.App)
+
+            assertThat(result.items).hasSize(1)
+            assertThat(result.items.first().title).isEqualTo("app-rcmd-88")
+            assertThat(result.nextPage.nextAppIdx).isEqualTo(88)
         }
 
     @Test
@@ -253,7 +273,7 @@ class RecommendVideoRepositoryUnitTest {
                         fakeAppRcmdItem(idx = 199).copy(cardGoto = "vertical_av"),
                     ),
                 )
-            coEvery { BiliHttpApi.getFeedIndex(any(), any(), any(), any(), any(), any()) } returns
+            coEvery { BiliHttpApi.getFeedIndex(any(), any(), any(), any(), any(), any(), any(), any()) } returns
                 BiliResponse(code = 0, message = "", data = rcmdData)
 
             val result =
@@ -281,7 +301,7 @@ class RecommendVideoRepositoryUnitTest {
                     fakeAppRcmdItem(idx = 109).copy(cardGoto = "live"),
                     fakeAppRcmdItem(idx = 105).copy(cardGoto = "bangumi"),
                 )
-            coEvery { BiliHttpApi.getFeedIndex(any(), any(), any(), any(), any(), any()) } returns
+            coEvery { BiliHttpApi.getFeedIndex(any(), any(), any(), any(), any(), any(), any(), any()) } returns
                 BiliResponse(code = 0, message = "", data = fakeRcmdIndexData(raw))
 
             val result =
@@ -296,7 +316,7 @@ class RecommendVideoRepositoryUnitTest {
         }
 
     @Test
-    fun `RcmdIndexData decodes mobile android config without inline_sound field`() {
+    fun `RcmdIndexData decodes logged-in mobile mixed cards with sparse live banner and ad fields`() {
         val rawJson =
             """
             {
@@ -307,29 +327,45 @@ class RecommendVideoRepositoryUnitTest {
               },
               "items": [
                 {
+                  "card_type": "banner_v8",
+                  "card_goto": "banner"
+                },
+                {
+                  "card_type": "small_cover_v9",
+                  "card_goto": "live",
+                  "idx": 1795847720,
+                  "title": "live-room",
+                  "cover": "https://i0.hdslb.com/bfs/live/test.jpg",
+                  "player_args": { "room_id": 22637261, "type": "live" },
+                  "rcmd_reason_style": { "text": "直播中", "text_color": "#FFFFFF" },
+                  "desc_button": { "text": "关注" },
+                  "three_point": {}
+                },
+                {
                   "card_type": "small_cover_v2",
                   "card_goto": "av",
                   "idx": 1795847719,
                   "title": "mobile-video",
                   "cover": "https://i0.hdslb.com/bfs/archive/test.jpg",
-                  "args": { "aid": 123456, "up_id": 77, "up_name": "tester" }
+                  "args": { "aid": 123456, "up_id": 77, "up_name": "tester" },
+                  "three_point_v2": [{ "title": "稍后再看", "reasons": [{ "id": 1, "name": "不感兴趣" }] }]
                 }
               ]
             }
             """.trimIndent()
         val parsed =
             kotlinx.serialization.json
-                .Json { ignoreUnknownKeys = true }
-                .decodeFromString<RcmdIndexData>(rawJson)
+                .Json {
+                    ignoreUnknownKeys = true
+                    coerceInputValues = true
+                }.decodeFromString<RcmdIndexData>(rawJson)
 
         assertThat(parsed.config.column).isEqualTo(4)
         assertThat(parsed.config.inlineSound).isEqualTo(0)
-        assertThat(parsed.items).hasSize(1)
-        assertThat(
-            parsed.items
-                .first()
-                .args.aid,
-        ).isEqualTo(123456L)
+        assertThat(parsed.items).hasSize(3)
+        assertThat(parsed.items[1].playerArgs?.type).isEqualTo("live")
+        assertThat(parsed.items[1].playerArgs?.aid).isEqualTo(0L)
+        assertThat(parsed.items[2].args.aid).isEqualTo(123456L)
     }
 
     // ------------------------------------------------------------------

@@ -96,7 +96,7 @@ data class RcmdIndexData(
         val goto: String? = null,
         @SerialName("goto_icon")
         val gotoIcon: GotoIcon? = null,
-        val idx: Int,
+        val idx: Int = 0,
         @SerialName("official_icon")
         val officialIcon: Int? = null,
         @SerialName("param")
@@ -135,71 +135,71 @@ data class RcmdIndexData(
 
         @Serializable
         data class DescButton(
-            val event: String,
-            val text: String,
-            val type: Int,
+            val event: String = "",
+            val text: String = "",
+            val type: Int = 0,
             val uri: String? = null,
         )
 
         @Serializable
         data class GotoIcon(
             @SerialName("icon_height")
-            val iconHeight: Int,
+            val iconHeight: Int = 0,
             @SerialName("icon_night_url")
-            val iconNightUrl: String,
+            val iconNightUrl: String = "",
             @SerialName("icon_url")
-            val iconUrl: String,
+            val iconUrl: String = "",
             @SerialName("icon_width")
-            val iconWidth: Int,
+            val iconWidth: Int = 0,
         )
 
         @Serializable
         data class PlayerArgs(
-            val aid: Long,
-            val cid: Long,
-            val duration: Int,
-            val type: String,
+            val aid: Long = 0L,
+            val cid: Long = 0L,
+            val duration: Int = 0,
+            val type: String = "",
         )
 
         @Serializable
         data class RcmdReasonStyle(
             @SerialName("bg_color")
-            val bgColor: String,
+            val bgColor: String = "",
             @SerialName("bg_color_night")
-            val bgColorNight: String,
+            val bgColorNight: String = "",
             @SerialName("bg_style")
-            val bgStyle: Int,
+            val bgStyle: Int = 0,
             @SerialName("border_color")
-            val borderColor: String,
+            val borderColor: String = "",
             @SerialName("border_color_night")
-            val borderColorNight: String,
-            val text: String,
+            val borderColorNight: String = "",
+            val text: String = "",
             @SerialName("text_color")
-            val textColor: String,
+            val textColor: String = "",
             @SerialName("text_color_night")
-            val textColorNight: String,
+            val textColorNight: String = "",
         )
 
         @Serializable
         data class ThreePoint(
             @SerialName("dislike_reasons")
-            val dislikeReasons: List<DislikeReason>,
+            val dislikeReasons: List<DislikeReason> = emptyList(),
             val feedbacks: List<Feedback>? = null,
             @SerialName("watch_later")
             val watchLater: Int? = null,
         ) {
             @Serializable
             data class DislikeReason(
-                val id: Int,
-                val name: String,
-                val toast: String,
+                val id: Int = 0,
+                val name: String = "",
+                val toast: String = "",
             )
 
             @Serializable
             data class Feedback(
-                val id: Int,
-                val name: String,
-                val toast: String,
+                val id: Int = 0,
+                val name: String = "",
+                val toast: String = "",
             )
         }
 
@@ -209,13 +209,13 @@ data class RcmdIndexData(
             val reasons: List<Reason> = emptyList(),
             val subtitle: String? = null,
             val title: String? = null,
-            val type: String,
+            val type: String = "",
         ) {
             @Serializable
             data class Reason(
-                val id: Int,
-                val name: String,
-                val toast: String,
+                val id: Int = 0,
+                val name: String = "",
+                val toast: String = "",
             )
         }
     }

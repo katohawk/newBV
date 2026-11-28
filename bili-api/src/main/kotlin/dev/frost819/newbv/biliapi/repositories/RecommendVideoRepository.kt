@@ -9,6 +9,8 @@ import dev.frost819.newbv.biliapi.entity.rank.PopularVideoData
 import dev.frost819.newbv.biliapi.entity.rank.PopularVideoPage
 import dev.frost819.newbv.biliapi.entity.ugc.UgcItem
 import dev.frost819.newbv.biliapi.http.BiliHttpApi
+import dev.frost819.newbv.biliapi.http.util.BiliAppConf
+import kotlinx.coroutines.CancellationException
 
 class RecommendVideoRepository(
     private val authRepository: AuthRepository,
@@ -92,25 +94,44 @@ class RecommendVideoRepository(
                         .item
                         .map { UgcItem.fromRcmdItem(it) }
 
-                // 推荐流走手机粉版 App HTTP feed/index（双列个性化流）：
+                // 推荐流优先走手机粉版 App HTTP feed/index（双列个性化流）：
                 // 首次/刷新 pull=true, idx=0；向下翻页 pull=false, idx=上一页末条递减游标（不 +1）。
+                // 若因部分账号/风控限制导致手机标识失败，自动回退 android_hd 标识重试。
                 ApiType.App -> {
+                    val token = authRepository.accessToken?.takeIf { it.isNotBlank() }
                     val rawItems =
-                        BiliHttpApi
-                            .getFeedIndex(
-                                idx = page.nextAppIdx,
-                                accessKey = authRepository.accessToken?.takeIf { it.isNotBlank() },
-                                pull = page.appPull,
-                                flush = page.appFlush,
-                                loginEvent = page.appLoginEvent,
-                                buvid = authRepository.buvid,
-                            ).getResponseData()
-                            .items
-                    appNextIdx = rawItems.lastOrNull()?.idx
+                        try {
+                            BiliHttpApi
+                                .getFeedIndex(
+                                    idx = page.nextAppIdx,
+                                    accessKey = token,
+                                    pull = page.appPull,
+                                    flush = page.appFlush,
+                                    loginEvent = page.appLoginEvent,
+                                    buvid = authRepository.buvid,
+                                ).getResponseData()
+                                .items
+                        } catch (error: CancellationException) {
+                            throw error
+                        } catch (_: Throwable) {
+                            BiliHttpApi
+                                .getFeedIndex(
+                                    idx = page.nextAppIdx,
+                                    accessKey = token,
+                                    pull = page.appPull,
+                                    flush = page.appFlush,
+                                    loginEvent = page.appLoginEvent,
+                                    buvid = authRepository.buvid,
+                                    mobiApp = BiliAppConf.MOBI_APP,
+                                    build = BiliAppConf.APP_BUILD_CODE,
+                                ).getResponseData()
+                                .items
+                        }
+                    appNextIdx = rawItems.lastOrNull { it.idx > 0 }?.idx
                     rawItems
                         .filter { item ->
                             (item.cardGoto == "av" || item.cardGoto == "vertical_av") &&
-                                (item.args.aid != null || item.playerArgs != null) &&
+                                ((item.args.aid ?: 0L) > 0L || (item.playerArgs?.aid ?: 0L) > 0L) &&
                                 !item.title.isNullOrBlank() &&
                                 !item.cover.isNullOrBlank()
                         }.map { UgcItem.fromRcmdItem(it) }
