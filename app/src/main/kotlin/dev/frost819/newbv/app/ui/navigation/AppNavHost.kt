@@ -1,5 +1,8 @@
 package dev.frost819.newbv.app.ui.navigation
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.navigation.NavHostController
@@ -51,6 +54,10 @@ fun AppNavHost(
     NavHost(
         navController = navController,
         startDestination = startDestination,
+        enterTransition = { fadeIn(animationSpec = tween(130)) },
+        exitTransition = { fadeOut(animationSpec = tween(100)) },
+        popEnterTransition = { fadeIn(animationSpec = tween(130)) },
+        popExitTransition = { fadeOut(animationSpec = tween(100)) },
     ) {
         // ── 主流程 ────────────────────────────────────────────────────
         homeScreen(navController)

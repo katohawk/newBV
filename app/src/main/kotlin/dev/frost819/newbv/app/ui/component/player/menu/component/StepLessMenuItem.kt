@@ -10,8 +10,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.ArrowDropUp
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -47,6 +52,11 @@ fun StepLessMenuItem(
     onValueChange: (Float) -> Unit,
     onFocusBackToParent: () -> Unit,
 ) {
+    val valueFocusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        withFrameNanos { }
+        runCatching { valueFocusRequester.requestFocus() }
+    }
     val increment: () -> Unit = {
         if (value >= range.endInclusive - step) {
             onValueChange(range.endInclusive)
@@ -66,9 +76,11 @@ fun StepLessMenuItem(
             modifier
                 .fillMaxHeight()
                 .onPreviewKeyEvent {
-                    if (it.type == KeyEventType.KeyUp) return@onPreviewKeyEvent true
+                    // 仅消费实际处理的 DirectionRight，放行确认键 KeyUp 以免上下箭头按钮点不动。
                     if (it.key == Key.DirectionRight) {
-                        onFocusBackToParent()
+                        if (it.type == KeyEventType.KeyDown) {
+                            onFocusBackToParent()
+                        }
                         return@onPreviewKeyEvent true
                     }
                     false
@@ -92,6 +104,7 @@ fun StepLessMenuItem(
                 modifier =
                     Modifier
                         .fillMaxWidth()
+                        .focusRequester(valueFocusRequester)
                         .onPreviewKeyEvent {
                             when (it.key) {
                                 Key.DirectionUp -> {

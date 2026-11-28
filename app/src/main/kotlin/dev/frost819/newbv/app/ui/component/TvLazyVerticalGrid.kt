@@ -13,10 +13,7 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.onFocusedBoundsChanged
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -26,6 +23,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.dp
+import kotlin.math.abs
 
 /**
  * 封装了 TV 焦点定轴逻辑的 [LazyVerticalGrid]。
@@ -49,8 +47,8 @@ fun TvLazyVerticalGrid(
     onHorizontalBoundary: ((Int) -> Unit)? = null,
     content: LazyGridScope.() -> Unit,
 ) {
-    var gridCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
-    var focusedCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    // 坐标仅在按键回调内读取，用普通引用避免每次焦点/布局变化写入 Snapshot State。
+    val coordinatesHolder = remember { CoordinatesHolder() }
     val bringIntoViewSpec =
         remember(pivotFraction) {
             object : BringIntoViewSpec {
@@ -60,7 +58,9 @@ fun TvLazyVerticalGrid(
                     containerSize: Float,
                 ): Float {
                     val targetPosition = containerSize * pivotFraction
-                    return offset - targetPosition
+                    val delta = offset - targetPosition
+                    // 同排切换时卡片缩放会产生几像素偏移，加小死区避免无意义的微颤滚动。
+                    return if (abs(delta) < 3f) 0f else delta
                 }
             }
         }
@@ -72,8 +72,8 @@ fun TvLazyVerticalGrid(
             columns = columns,
             modifier =
                 modifier
-                    .onGloballyPositioned { gridCoordinates = it }
-                    .onFocusedBoundsChanged { focusedCoordinates = it }
+                    .onGloballyPositioned { coordinatesHolder.grid = it }
+                    .onFocusedBoundsChanged { coordinatesHolder.focused = it }
                     .onKeyEvent { event ->
                         val move = onHorizontalBoundary ?: return@onKeyEvent false
                         if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
@@ -83,8 +83,8 @@ fun TvLazyVerticalGrid(
                                 Key.DirectionRight -> 1
                                 else -> return@onKeyEvent false
                             }
-                        val grid = gridCoordinates?.takeIf { it.isAttached } ?: return@onKeyEvent false
-                        val focused = focusedCoordinates?.takeIf { it.isAttached } ?: return@onKeyEvent false
+                        val grid = coordinatesHolder.grid?.takeIf { it.isAttached } ?: return@onKeyEvent false
+                        val focused = coordinatesHolder.focused?.takeIf { it.isAttached } ?: return@onKeyEvent false
                         val bounds = grid.localBoundingBoxOf(focused, clipBounds = false)
                         val items = state.layoutInfo.visibleItemsInfo
                         val item =
@@ -111,6 +111,11 @@ fun TvLazyVerticalGrid(
             content = content,
         )
     }
+}
+
+private class CoordinatesHolder {
+    var grid: LayoutCoordinates? = null
+    var focused: LayoutCoordinates? = null
 }
 
 /** 判断当前格子是否处于横移方向的行边界，包括未满的一行。 */

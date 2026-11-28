@@ -96,7 +96,8 @@ fun HistoryScreen(
     ) {
         itemsIndexed(
             items = state.historyItems,
-            key = { index, _ -> index },
+            key = { index, item -> "${item.oid}_${item.cid}_$index" },
+            contentType = { _, _ -> "history_video" },
         ) { index, item ->
             val cardData =
                 remember(item) {

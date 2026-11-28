@@ -11,15 +11,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -104,12 +108,22 @@ fun LivePlayerController(
     debugInfo: String,
     content: @Composable BoxScope.() -> Unit,
 ) {
+    val controllerFocus = remember { FocusRequester() }
     val context = LocalContext.current
 
     var showInfoController by remember { mutableStateOf(true) }
     var showMenuController by remember { mutableStateOf(false) }
+    var ignoreNextConfirmKeyUp by remember { mutableStateOf(false) }
     val showClickableControllers by remember {
         derivedStateOf { showInfoController || showMenuController }
+    }
+
+    // 控制栏自动隐藏或菜单关闭后必须回收焦点到根容器，否则遥控器后续按键无法被 onPreviewKeyEvent 接收。
+    LaunchedEffect(showClickableControllers) {
+        if (!showClickableControllers) {
+            withFrameNanos { }
+            runCatching { controllerFocus.requestFocus() }
+        }
     }
 
     // 手势状态：亮度/音量都是 0~1 的比例，-1 表示尚未接管（首次以系统值为起点）
@@ -138,13 +152,20 @@ fun LivePlayerController(
     fun handleKeyEvent(event: KeyEvent): Boolean {
         val confirmKeys = listOf(Key.DirectionCenter, Key.Enter, Key.Spacebar)
 
-        if (event.type == KeyEventType.KeyUp && event.key !in confirmKeys) {
+        if (event.key in confirmKeys && event.type == KeyEventType.KeyUp && ignoreNextConfirmKeyUp) {
+            ignoreNextConfirmKeyUp = false
+            return true
+        }
+
+        // 仅在无覆盖层时过滤非 confirm 键的 KeyUp，避免吞掉菜单/信息栏内子组件的 KeyUp。
+        if (!showClickableControllers && event.type == KeyEventType.KeyUp && event.key !in confirmKeys) {
             return true
         }
 
         when (event.key) {
             Key.Back -> {
                 if (event.type == KeyEventType.KeyUp) return true
+                if (event.nativeKeyEvent.repeatCount != 0) return true
                 if (showClickableControllers) {
                     closeAllControllers()
                     return true
@@ -155,6 +176,7 @@ fun LivePlayerController(
 
             Key.Menu -> {
                 if (event.type == KeyEventType.KeyUp) return true
+                if (event.nativeKeyEvent.repeatCount != 0) return true
                 showMenuController = !showMenuController
                 hideController()
                 return true
@@ -162,19 +184,19 @@ fun LivePlayerController(
 
             Key.MediaPlayPause -> {
                 if (event.type == KeyEventType.KeyUp) return true
-                onPlayPause()
+                if (event.nativeKeyEvent.repeatCount == 0) onPlayPause()
                 return true
             }
 
             Key.MediaPlay -> {
                 if (event.type == KeyEventType.KeyUp) return true
-                if (!isPlaying) onPlayPause()
+                if (event.nativeKeyEvent.repeatCount == 0 && !isPlaying) onPlayPause()
                 return true
             }
 
             Key.MediaPause -> {
                 if (event.type == KeyEventType.KeyUp) return true
-                if (isPlaying) onPlayPause()
+                if (event.nativeKeyEvent.repeatCount == 0 && isPlaying) onPlayPause()
                 return true
             }
         }
@@ -184,6 +206,7 @@ fun LivePlayerController(
                 in confirmKeys -> {
                     if (event.type == KeyEventType.KeyDown) {
                         if (event.nativeKeyEvent.isLongPress) {
+                            ignoreNextConfirmKeyUp = true
                             showMenuController = true
                         }
                         return true
@@ -195,7 +218,9 @@ fun LivePlayerController(
 
                 Key.DirectionDown -> {
                     if (event.type == KeyEventType.KeyUp) return true
-                    showInfoController = true
+                    if (event.nativeKeyEvent.repeatCount == 0) {
+                        showInfoController = true
+                    }
                     return true
                 }
             }
@@ -208,6 +233,7 @@ fun LivePlayerController(
         modifier =
             modifier
                 .background(Color.Black)
+                .focusRequester(controllerFocus)
                 .focusable()
                 .onPreviewKeyEvent { event ->
                     onInteraction()
@@ -313,7 +339,10 @@ fun LivePlayerController(
                 onRefresh = { onRefresh() },
                 onGoToUpPage = { onGoToUpPage() },
                 onDanmakuSwitchChange = { onToggleDanmaku() },
-                onShowSettings = { showMenuController = true },
+                onShowSettings = {
+                    hideController()
+                    showMenuController = true
+                },
             )
 
             LiveMenuController(

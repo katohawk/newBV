@@ -2,6 +2,7 @@ package dev.frost819.newbv.app.ui.screen.main
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -42,6 +43,7 @@ import dev.frost819.newbv.app.ui.screen.home.HomeContent
 import dev.frost819.newbv.app.viewmodel.user.UserViewModel
 import dev.frost819.newbv.data.datastore.LeftNaviItem
 import dev.frost819.newbv.data.datastore.Prefs
+import kotlinx.coroutines.delay
 
 /**
  * 主页面框架。
@@ -64,9 +66,18 @@ fun MainScreen(
     val userUiState by userViewModel.uiState.collectAsState()
     val context = LocalContext.current
     var showUserPanel by remember { mutableStateOf(false) }
+    var focusedDrawerItem by rememberSaveable { mutableStateOf(Prefs.homeLeftNavItem) }
     var selectedDrawerItem by rememberSaveable { mutableStateOf(Prefs.homeLeftNavItem) }
     var focusInitialized by rememberSaveable { mutableStateOf(false) }
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+
+    // 侧栏焦点快速上下划过时做 150ms 防抖，避免每经过一项就整页重建并并发发请求。
+    LaunchedEffect(focusedDrawerItem) {
+        if (focusedDrawerItem != selectedDrawerItem) {
+            delay(150)
+            selectedDrawerItem = focusedDrawerItem
+        }
+    }
 
     // 左侧页面保留各自的子 Tab，重新进入时刷新当前分区，而不是错配到默认标题。
     val sectionState = rememberSaveableStateHolder()
@@ -89,6 +100,9 @@ fun MainScreen(
     // 返回 true 表示已把焦点移入内容区入口；返回 false 时由左侧栏回退到
     // 焦点系统的默认右向搜索（内容区入口被懒列表回收时，见 issue #287）。
     val onFocusToContent: () -> Boolean = {
+        if (focusedDrawerItem != selectedDrawerItem) {
+            selectedDrawerItem = focusedDrawerItem
+        }
         runCatching { homeFocusRequester.requestFocus() }.isSuccess
     }
 
@@ -113,9 +127,13 @@ fun MainScreen(
             LeftNaviContent(
                 isLogin = userUiState.isLogin,
                 avatar = userUiState.avatar,
-                selectedItem = selectedDrawerItem,
+                selectedItem = focusedDrawerItem,
                 selectedItemFocusRequester = drawerFocusRequester,
-                onLeftNaviItemChanged = { selectedDrawerItem = it },
+                onLeftNaviItemChanged = { focusedDrawerItem = it },
+                onLeftNaviItemConfirmed = {
+                    focusedDrawerItem = it
+                    selectedDrawerItem = it
+                },
                 onOpenSettings = {
                     navController.navigate(dev.frost819.newbv.app.ui.navigation.SettingsRoute)
                 },
@@ -136,13 +154,13 @@ fun MainScreen(
                 targetState = selectedDrawerItem,
                 label = "main-animated-content",
                 transitionSpec = {
-                    val coefficient = 20
+                    val coefficient = 24
                     if (targetState.ordinal < initialState.ordinal) {
-                        fadeIn() + slideInVertically { -it / coefficient } togetherWith
-                            fadeOut() + slideOutVertically { it / coefficient }
+                        fadeIn(tween(120)) + slideInVertically(tween(120)) { -it / coefficient } togetherWith
+                            fadeOut(tween(100)) + slideOutVertically(tween(100)) { it / coefficient }
                     } else {
-                        fadeIn() + slideInVertically { it / coefficient } togetherWith
-                            fadeOut() + slideOutVertically { -it / coefficient }
+                        fadeIn(tween(120)) + slideInVertically(tween(120)) { it / coefficient } togetherWith
+                            fadeOut(tween(100)) + slideOutVertically(tween(100)) { -it / coefficient }
                     }
                 },
             ) { screen ->

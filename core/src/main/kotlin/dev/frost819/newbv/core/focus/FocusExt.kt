@@ -11,7 +11,6 @@ import androidx.compose.foundation.border
 import androidx.compose.material3.ShapeDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,7 +28,7 @@ import androidx.tv.material3.ClickableSurfaceColors
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.MaterialTheme
 import dev.frost819.newbv.core.interaction.InputMethod
-import dev.frost819.newbv.core.interaction.LocalInteractionTracker
+import dev.frost819.newbv.core.interaction.currentInputMethod
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -55,32 +54,27 @@ fun Modifier.focusedBorder(
     width: Dp = 3.dp,
 ): Modifier =
     composed {
-        val tracker = LocalInteractionTracker.current
         val resolvedColor = color ?: MaterialTheme.colorScheme.border
         var hasFocus by remember { mutableStateOf(false) }
 
-        val showBorder =
-            if (tracker != null) {
-                val method by tracker.inputMethod.collectAsState()
-                hasFocus && method == InputMethod.DPad
-            } else {
-                hasFocus
-            }
+        val showBorder = hasFocus && currentInputMethod() == InputMethod.DPad
 
-        val infiniteTransition = rememberInfiniteTransition(label = "focused-border-transition")
-        val animateColor by infiniteTransition.animateColor(
-            initialValue = resolvedColor.copy(alpha = 1f),
-            targetValue = resolvedColor.copy(alpha = 0.1f),
-            animationSpec =
-                infiniteRepeatable(
-                    animation = tween(1000, easing = LinearEasing),
-                    repeatMode = RepeatMode.Reverse,
-                ),
-            label = "focused-border-color",
-        )
         val borderColor =
-            if (showBorder) {
-                if (animate) animateColor else resolvedColor
+            if (showBorder && animate) {
+                val infiniteTransition = rememberInfiniteTransition(label = "focused-border-transition")
+                val animateColor by infiniteTransition.animateColor(
+                    initialValue = resolvedColor.copy(alpha = 1f),
+                    targetValue = resolvedColor.copy(alpha = 0.1f),
+                    animationSpec =
+                        infiniteRepeatable(
+                            animation = tween(1000, easing = LinearEasing),
+                            repeatMode = RepeatMode.Reverse,
+                        ),
+                    label = "focused-border-color",
+                )
+                animateColor
+            } else if (showBorder) {
+                resolvedColor
             } else {
                 Color.Transparent
             }

@@ -113,11 +113,11 @@ private fun Carousel(
     modifier: Modifier = Modifier,
     autoScrollInterval: Long = CarouselDefaults.TimeToDisplayItemMillis,
     contentTransformStartToEnd: ContentTransform =
-        fadeIn(tween(1000))
-            .togetherWith(fadeOut(tween(1000))),
+        fadeIn(tween(250))
+            .togetherWith(fadeOut(tween(250))),
     contentTransformEndToStart: ContentTransform =
-        fadeIn(tween(1000))
-            .togetherWith(fadeOut(tween(1000))),
+        fadeIn(tween(250))
+            .togetherWith(fadeOut(tween(250))),
     content: @Composable AnimatedContentScope.(index: Int) -> Unit,
 ) {
     var hasFocus by remember { mutableStateOf(false) }
@@ -158,9 +158,14 @@ private fun Carousel(
                         itemCount == 0 -> false
                         it.type == KeyEventType.KeyUp -> false
                         it.key == Key.DirectionLeft -> {
-                            isMovingBackward = true
-                            currentIndex = (currentIndex - 1 + itemCount) % itemCount
-                            true
+                            if (currentIndex == 0) {
+                                // 首张按左键放行，允许焦点返回左侧导航栏。
+                                false
+                            } else {
+                                isMovingBackward = true
+                                currentIndex -= 1
+                                true
+                            }
                         }
 
                         it.key == Key.DirectionRight -> {

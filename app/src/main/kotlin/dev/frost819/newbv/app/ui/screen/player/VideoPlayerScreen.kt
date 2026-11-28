@@ -12,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -56,6 +57,7 @@ import dev.frost819.newbv.danmaku.util.createDanmakuMaskBitmap
 import dev.frost819.newbv.player.BvVideoPlayer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlin.math.absoluteValue
@@ -114,19 +116,23 @@ fun VideoPlayerScreen(
     }
 
     // 在播放期间预热当前 Sprite，拖动时直接复用；切集或离开播放器才释放缓存。
+    // 通过 snapshotFlow 在协程内读取 seekerState，避免顶层每 100ms 全量重组。
     val videoShot = uiState.videoShot
-    val currentShotIndex = videoShot?.spriteIndex((seekerState.value.currentTime / 1000).toInt())
-    LaunchedEffect(videoShotCache, currentShotIndex) {
+    LaunchedEffect(videoShotCache, videoShot) {
         val shot = videoShot ?: return@LaunchedEffect
-        val index = currentShotIndex ?: return@LaunchedEffect
-        videoShotCache.retainWindow(index)
-        try {
-            videoShotCache.getOrLoadImage(index, shot.imageUrls[index])
-        } catch (error: CancellationException) {
-            throw error
-        } catch (error: Exception) {
-            logger.warn { "Preload video shot failed: $error" }
-        }
+        snapshotFlow { shot.spriteIndex((seekerState.value.currentTime / 1000).toInt()) }
+            .distinctUntilChanged()
+            .collect { index ->
+                if (index == null) return@collect
+                videoShotCache.retainWindow(index)
+                try {
+                    videoShotCache.getOrLoadImage(index, shot.imageUrls[index])
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    logger.warn { "Preload video shot failed: $error" }
+                }
+            }
     }
 
     // 打开评论面板：暂停播放与弹幕，并记录关闭后是否需要恢复

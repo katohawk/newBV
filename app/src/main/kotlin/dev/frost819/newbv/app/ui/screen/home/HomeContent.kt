@@ -1,6 +1,7 @@
 package dev.frost819.newbv.app.ui.screen.home
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -17,6 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -118,12 +120,24 @@ fun HomeContent(
         }
     }
 
+    fun tabFocusPrefix(tab: HomeTopNavItem): String =
+        when (tab) {
+            HomeTopNavItem.Recommend, HomeTopNavItem.Dynamics -> "rcmd_"
+            HomeTopNavItem.Popular -> "popular_"
+            HomeTopNavItem.History -> "history_"
+            HomeTopNavItem.ToView -> "toview_"
+        }
+
     val tabItems = remember { homeTabs.map { HomeTabItem(it) } }
     val switchTabAtBoundary: (Int) -> Unit = { step ->
-        if (isActive && pendingTabFocus == null) {
+        if (isActive) {
             pendingInitialFocus = false
-            tabFocusKeys[selectedTab] = focusSaver.savedKeyValue()
+            val currentKey = focusSaver.savedKeyValue()
+            if (currentKey.startsWith(tabFocusPrefix(selectedTab))) {
+                tabFocusKeys[selectedTab] = currentKey
+            }
             if (step < 0 && selectedTab == homeTabs.first()) {
+                pendingTabFocus = null
                 onFocusLeftNav()
             } else {
                 val next = homeTabs[(homeTabs.indexOf(selectedTab) + step + homeTabs.size) % homeTabs.size]
@@ -153,26 +167,25 @@ fun HomeContent(
             return@LaunchedEffect
         }
         if (pendingTabFocus != selectedTab) return@LaunchedEffect
-        // 等切换后的 LazyGrid 挂载，并从该 Tab 自己保存的滚动位置恢复焦点。
-        delay(50)
-        val savedKey = tabFocusKeys[selectedTab]
-        repeat(30) {
-            val focused =
+        // 逐帧等待切换后的 LazyGrid 挂载，过滤空串/失效 key，避免固定等待与 530ms 空转丢键。
+        val savedKey = tabFocusKeys[selectedTab]?.takeIf { it.startsWith(tabFocusPrefix(selectedTab)) }
+        repeat(6) { frame ->
+            withFrameNanos { }
+            val focusedSaved =
                 savedKey?.let { key ->
                     runCatching { focusSaver.focusRequesterFor(key).requestFocus() }.getOrDefault(false)
                 } ?: false
-            if (focused) {
+            if (focusedSaved) {
                 pendingTabFocus = null
                 return@LaunchedEffect
             }
-            if (savedKey == null &&
+            if ((savedKey == null || frame >= 2) &&
                 firstSelectedKey != null &&
                 runCatching { focusSaver.focusRequesterFor(firstSelectedKey).requestFocus() }.getOrDefault(false)
             ) {
                 pendingTabFocus = null
                 return@LaunchedEffect
             }
-            delay(16)
         }
         if (firstSelectedKey != null) {
             runCatching { focusSaver.focusRequesterFor(firstSelectedKey).requestFocus() }
@@ -245,14 +258,7 @@ fun HomeContent(
                     if (pendingTabFocus != null && tab != selectedTab) return@selectTab
                     if (tab != selectedTab) {
                         val key = focusSaver.savedKeyValue()
-                        val prefix =
-                            when (selectedTab) {
-                                HomeTopNavItem.Recommend, HomeTopNavItem.Dynamics -> "rcmd_"
-                                HomeTopNavItem.Popular -> "popular_"
-                                HomeTopNavItem.History -> "history_"
-                                HomeTopNavItem.ToView -> "toview_"
-                            }
-                        if (key.startsWith(prefix)) tabFocusKeys[selectedTab] = key
+                        if (key.startsWith(tabFocusPrefix(selectedTab))) tabFocusKeys[selectedTab] = key
                         pendingTabFocus = null
                     }
                     selectedTab = tab
@@ -277,7 +283,10 @@ fun HomeContent(
                     .padding(innerPadding)
                     .onFocusChanged { focusOnContent = it.hasFocus }
                     .onKeyEvent { event ->
-                        if (event.key == Key.Menu && event.type == KeyEventType.KeyUp) {
+                        if (event.key == Key.Menu &&
+                            event.type == KeyEventType.KeyDown &&
+                            event.nativeKeyEvent.repeatCount == 0
+                        ) {
                             when (selectedTab) {
                                 HomeTopNavItem.History ->
                                     personalViewModel.refresh(PersonalTopNavItem.History)
@@ -285,7 +294,7 @@ fun HomeContent(
                                     personalViewModel.refresh(PersonalTopNavItem.ToView)
                                 else -> viewModel.refresh(selectedTab)
                             }
-                            navFocusRequester.requestFocus()
+                            runCatching { navFocusRequester.requestFocus() }
                             return@onKeyEvent true
                         }
                         false
@@ -295,15 +304,15 @@ fun HomeContent(
                 targetState = selectedTab,
                 label = "home-animated-content",
                 transitionSpec = {
-                    val coefficient = 10
+                    val coefficient = 14
                     if (tabItems.indexOf(HomeTabItem(targetState)) <
                         tabItems.indexOf(HomeTabItem(initialState))
                     ) {
-                        fadeIn() + slideInHorizontally { -it / coefficient } togetherWith
-                            fadeOut() + slideOutHorizontally { it / coefficient }
+                        fadeIn(tween(140)) + slideInHorizontally(tween(140)) { -it / coefficient } togetherWith
+                            fadeOut(tween(110)) + slideOutHorizontally(tween(110)) { it / coefficient }
                     } else {
-                        fadeIn() + slideInHorizontally { it / coefficient } togetherWith
-                            fadeOut() + slideOutHorizontally { -it / coefficient }
+                        fadeIn(tween(140)) + slideInHorizontally(tween(140)) { it / coefficient } togetherWith
+                            fadeOut(tween(110)) + slideOutHorizontally(tween(110)) { -it / coefficient }
                     }
                 },
             ) { screen ->

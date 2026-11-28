@@ -1,6 +1,5 @@
 package dev.frost819.newbv.app.ui.component
 
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -47,6 +46,7 @@ import dev.frost819.newbv.core.focus.touchClickable
  * @param onClick Tab 点击回调。
  * @param selectedTabFocusRequester 当前选中 Tab 的焦点入口，用于内容为空时回退。
  */
+@Suppress("UNUSED_PARAMETER")
 @Composable
 fun TopNav(
     modifier: Modifier = Modifier,
@@ -60,16 +60,12 @@ fun TopNav(
     val defaultFocusRequester = remember { FocusRequester() }
     val focusRequester = selectedTabFocusRequester ?: defaultFocusRequester
 
-    val verticalPadding by animateDpAsState(
-        targetValue = if (isLargePadding) 12.dp else 6.dp,
-        label = "top-nav-padding",
-    )
-
+    // 固定顶栏垂直内边距，避免焦点在顶栏与首行卡片之间切换时触发下方网格逐帧重排。
     Row(
         modifier =
             modifier
                 .fillMaxWidth()
-                .padding(12.dp, verticalPadding),
+                .padding(horizontal = 12.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.Center,
     ) {
         TabRow(

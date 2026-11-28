@@ -13,9 +13,11 @@ import androidx.compose.ui.Modifier
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dagger.hilt.android.AndroidEntryPoint
+import dev.frost819.newbv.BuildConfig
 import dev.frost819.newbv.app.ui.navigation.AppNavHost
 import dev.frost819.newbv.app.ui.navigation.HomeRoute
 import dev.frost819.newbv.core.interaction.InteractionTracker
+import dev.frost819.newbv.core.interaction.LocalInputMethod
 import dev.frost819.newbv.core.interaction.LocalInteractionTracker
 import dev.frost819.newbv.core.log.Loggers
 import dev.frost819.newbv.core.theme.BVTheme
@@ -49,6 +51,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val themeMode by Prefs.themeModeFlow.collectAsStateWithLifecycle()
             val density by Prefs.densityFlow.collectAsStateWithLifecycle()
+            val inputMethod by interactionTracker.inputMethod.collectAsStateWithLifecycle()
 
             val coreThemeMode =
                 when (themeMode) {
@@ -61,6 +64,7 @@ class MainActivity : ComponentActivity() {
                 SystemBarsEffect()
                 CompositionLocalProvider(
                     LocalInteractionTracker provides interactionTracker,
+                    LocalInputMethod provides inputMethod,
                 ) {
                     Surface(modifier = Modifier.fillMaxSize()) {
                         AppNavHost(startDestination = HomeRoute)
@@ -79,7 +83,9 @@ class MainActivity : ComponentActivity() {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.action == KeyEvent.ACTION_DOWN) {
             interactionTracker.onDpadKey()
-            logger.info { "[INPUT] keyDown keyCode=${KeyEvent.keyCodeToString(event.keyCode)}" }
+            if (BuildConfig.DEBUG) {
+                logger.info { "[INPUT] keyDown keyCode=${KeyEvent.keyCodeToString(event.keyCode)}" }
+            }
         }
         return super.dispatchKeyEvent(event)
     }

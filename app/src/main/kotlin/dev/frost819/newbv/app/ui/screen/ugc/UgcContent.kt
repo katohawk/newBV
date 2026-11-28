@@ -42,6 +42,7 @@ import dev.frost819.newbv.app.util.formatHourMinSec
 import dev.frost819.newbv.app.util.toWanString
 import dev.frost819.newbv.app.viewmodel.ugc.UgcViewModel
 import dev.frost819.newbv.biliapi.entity.ugc.UgcTypeV2
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import androidx.compose.material3.Scaffold as Material3Scaffold
@@ -95,11 +96,21 @@ fun UgcContent(
     viewModel: UgcViewModel = hiltViewModel(),
 ) {
     var selectedTab by rememberSaveable { mutableStateOf(UgcTabItem.Douga) }
+    var activeTab by rememberSaveable { mutableStateOf(UgcTabItem.Douga) }
     var focusOnContent by remember { mutableStateOf(false) }
     val uiState by viewModel.uiState.collectAsState()
 
     LaunchedEffect(isActive) {
         if (isActive && !uiState.loading) viewModel.refresh()
+    }
+
+    // 顶栏 15 分区焦点快速划过时防抖 150ms，避免经过中间分区就立刻重建列表并拉流。
+    LaunchedEffect(selectedTab) {
+        if (selectedTab != activeTab) {
+            delay(150)
+            activeTab = selectedTab
+            viewModel.switchType(selectedTab.ugcTypeV2)
+        }
     }
 
     Material3Scaffold(
@@ -113,12 +124,17 @@ fun UgcContent(
                     val tab = nav as UgcTabItem
                     if (tab != selectedTab) {
                         selectedTab = tab
-                        viewModel.switchType(tab.ugcTypeV2)
                     }
                 },
                 onClick = { nav ->
                     val tab = nav as UgcTabItem
-                    viewModel.refresh()
+                    selectedTab = tab
+                    if (activeTab != tab) {
+                        activeTab = tab
+                        viewModel.switchType(tab.ugcTypeV2)
+                    } else {
+                        viewModel.refresh()
+                    }
                 },
             )
         },
@@ -129,9 +145,12 @@ fun UgcContent(
                     .padding(innerPadding)
                     .onFocusChanged { focusOnContent = it.hasFocus }
                     .onKeyEvent { event ->
-                        if (event.key == Key.Menu && event.type == KeyEventType.KeyUp) {
+                        if (event.key == Key.Menu &&
+                            event.type == KeyEventType.KeyDown &&
+                            event.nativeKeyEvent.repeatCount == 0
+                        ) {
                             viewModel.refresh()
-                            navFocusRequester.requestFocus()
+                            runCatching { navFocusRequester.requestFocus() }
                             return@onKeyEvent true
                         }
                         false
@@ -182,7 +201,8 @@ private fun UgcGrid(
     ) {
         itemsIndexed(
             items = state.items,
-            key = { index, _ -> index },
+            key = { index, item -> "${item.aid}_$index" },
+            contentType = { _, _ -> "ugc_video_card" },
         ) { index, item ->
             val cardData =
                 remember(item) {

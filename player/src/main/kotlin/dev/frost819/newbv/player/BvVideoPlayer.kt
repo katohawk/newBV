@@ -29,6 +29,8 @@ fun BvVideoPlayer(
             modifier = modifier.fillMaxSize(),
             factory = { ctx ->
                 PlayerView(ctx).apply {
+                    isFocusable = false
+                    isFocusableInTouchMode = false
                     setBackgroundColor(android.graphics.Color.BLACK)
                     setShutterBackgroundColor(android.graphics.Color.BLACK)
                     player = videoPlayer.mPlayer

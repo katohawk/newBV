@@ -8,16 +8,44 @@ import dev.frost819.newbv.data.datastore.Prefs
  * 通过 [Prefs.playerCustomShortcuts]（DataStore JSON 字符串）进行 CRUD 操作。
  */
 object PlayerCustomShortcutsStore {
+    @Volatile
+    private var cachedRaw: String? = null
+
+    @Volatile
+    private var cachedList: List<PlayerCustomShortcut> = emptyList()
+
+    @Volatile
+    private var cachedByKey: Map<Int, PlayerCustomShortcut> = emptyMap()
+
+    private fun refreshCacheIfNeeded() {
+        val raw = Prefs.playerCustomShortcuts
+        if (raw == cachedRaw) return
+        val parsed = PlayerCustomShortcutsCodec.parse(raw)
+        cachedList = parsed
+        cachedByKey = parsed.associateBy { it.keyCode }
+        cachedRaw = raw
+    }
+
     /** 获取所有快捷键绑定。 */
-    fun get(): List<PlayerCustomShortcut> = PlayerCustomShortcutsCodec.parse(Prefs.playerCustomShortcuts)
+    fun get(): List<PlayerCustomShortcut> {
+        refreshCacheIfNeeded()
+        return cachedList
+    }
 
     /** 获取快捷键映射（keyCode → shortcut）。 */
-    fun getByKey(): Map<Int, PlayerCustomShortcut> = get().associateBy { it.keyCode }
+    fun getByKey(): Map<Int, PlayerCustomShortcut> {
+        refreshCacheIfNeeded()
+        return cachedByKey
+    }
 
     /** 保存快捷键列表（覆盖写入）。 */
     fun save(shortcuts: List<PlayerCustomShortcut>): List<PlayerCustomShortcut> {
         val normalized = PlayerCustomShortcutsCodec.normalize(shortcuts)
-        Prefs.playerCustomShortcuts = PlayerCustomShortcutsCodec.serialize(normalized)
+        val serialized = PlayerCustomShortcutsCodec.serialize(normalized)
+        Prefs.playerCustomShortcuts = serialized
+        cachedList = normalized
+        cachedByKey = normalized.associateBy { it.keyCode }
+        cachedRaw = serialized
         return normalized
     }
 

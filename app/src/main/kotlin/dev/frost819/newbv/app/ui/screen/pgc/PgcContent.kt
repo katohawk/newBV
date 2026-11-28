@@ -44,6 +44,7 @@ import dev.frost819.newbv.app.ui.component.videocard.SeasonCardData
 import dev.frost819.newbv.app.ui.navigation.PgcFeatureRoute
 import dev.frost819.newbv.app.viewmodel.pgc.PgcViewModel
 import dev.frost819.newbv.biliapi.entity.pgc.PgcType
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import androidx.compose.material3.Scaffold as Material3Scaffold
@@ -88,11 +89,21 @@ fun PgcContent(
     viewModel: PgcViewModel = hiltViewModel(),
 ) {
     var selectedTab by rememberSaveable { mutableStateOf(PgcTabItem.Anime) }
+    var activeTab by rememberSaveable { mutableStateOf(PgcTabItem.Anime) }
     var focusOnContent by remember { mutableStateOf(false) }
     val uiState by viewModel.uiState.collectAsState()
 
     LaunchedEffect(isActive) {
         if (isActive && !uiState.loading && !uiState.carouselLoading) viewModel.refresh()
+    }
+
+    // 顶栏分区快速划过时防抖 150ms，避免连发多路轮播+列表请求造成焦点卡顿。
+    LaunchedEffect(selectedTab) {
+        if (selectedTab != activeTab) {
+            delay(150)
+            activeTab = selectedTab
+            viewModel.switchType(selectedTab.pgcType)
+        }
     }
 
     Material3Scaffold(
@@ -106,12 +117,17 @@ fun PgcContent(
                     val tab = nav as PgcTabItem
                     if (tab != selectedTab) {
                         selectedTab = tab
-                        viewModel.switchType(tab.pgcType)
                     }
                 },
                 onClick = { nav ->
                     val tab = nav as PgcTabItem
-                    viewModel.refresh()
+                    selectedTab = tab
+                    if (activeTab != tab) {
+                        activeTab = tab
+                        viewModel.switchType(tab.pgcType)
+                    } else {
+                        viewModel.refresh()
+                    }
                 },
             )
         },
@@ -122,9 +138,12 @@ fun PgcContent(
                     .padding(innerPadding)
                     .onFocusChanged { focusOnContent = it.hasFocus }
                     .onKeyEvent { event ->
-                        if (event.key == Key.Menu && event.type == KeyEventType.KeyUp) {
+                        if (event.key == Key.Menu &&
+                            event.type == KeyEventType.KeyDown &&
+                            event.nativeKeyEvent.repeatCount == 0
+                        ) {
                             viewModel.refresh()
-                            navFocusRequester.requestFocus()
+                            runCatching { navFocusRequester.requestFocus() }
                             return@onKeyEvent true
                         }
                         false
@@ -204,7 +223,8 @@ private fun PgcGrid(
 
         itemsIndexed(
             items = state.items,
-            key = { index, _ -> index },
+            key = { index, item -> "${item.seasonId}_$index" },
+            contentType = { _, _ -> "pgc_season_card" },
         ) { index, item ->
             val cardData =
                 remember(item) {

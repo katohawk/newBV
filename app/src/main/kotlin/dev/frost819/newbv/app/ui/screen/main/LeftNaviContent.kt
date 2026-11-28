@@ -77,6 +77,7 @@ fun LeftNaviContent(
     avatar: String = "",
     selectedItem: LeftNaviItem,
     onLeftNaviItemChanged: (LeftNaviItem) -> Unit,
+    onLeftNaviItemConfirmed: (LeftNaviItem) -> Unit = onLeftNaviItemChanged,
     onOpenSettings: () -> Unit,
     onShowUserPanel: () -> Unit,
     onFocusToContent: () -> Boolean,
@@ -179,7 +180,7 @@ fun LeftNaviContent(
                                     onLeftNaviItemChanged(item)
                                 }
                             }.selectionIndicator(indicatorColor),
-                    onClick = { onLeftNaviItemChanged(item) },
+                    onClick = { onLeftNaviItemConfirmed(item) },
                     selected = isFocused,
                     icon = {
                         Icon(

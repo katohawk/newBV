@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.disk.DiskCache
+import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
 import dagger.hilt.android.HiltAndroidApp
@@ -159,8 +160,15 @@ class BVApplication : Application() {
         coil3.SingletonImageLoader.setSafe {
             ImageLoader
                 .Builder(this)
-                .crossfade(true)
-                .memoryCachePolicy(coil3.request.CachePolicy.ENABLED)
+                // TV 遥控器快速翻页时关闭全局 crossfade，避免并发渐变动画与掉帧；
+                // 同时限制内存缓存占比，防止 largeHeap 场景长期刷流触发 GC 卡顿。
+                .crossfade(false)
+                .memoryCache {
+                    MemoryCache
+                        .Builder()
+                        .maxSizePercent(this, 0.20)
+                        .build()
+                }.memoryCachePolicy(coil3.request.CachePolicy.ENABLED)
                 .diskCachePolicy(coil3.request.CachePolicy.ENABLED)
                 .diskCache(imageDiskCache)
                 .components {

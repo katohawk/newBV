@@ -177,6 +177,7 @@ fun RecommendScreen(
         itemsIndexed(
             items = feed,
             key = { index, _ -> feedKeys[index] },
+            contentType = { _, feedItem -> if (feedItem.favorite != null) "quick_entry" else "recommend_video" },
         ) { index, feedItem ->
             val favorite = feedItem.favorite
             if (favorite != null) {

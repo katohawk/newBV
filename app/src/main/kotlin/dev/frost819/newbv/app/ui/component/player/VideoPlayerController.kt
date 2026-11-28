@@ -23,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -68,6 +69,7 @@ import kotlinx.coroutines.launch
 private const val SEEK_STEP_MS = 10_000L
 private const val SEEK_ACCELERATION_MS = 5_000L
 private const val SEEK_TAP_INTERVAL_MS = 200L
+private const val SEEK_COMMIT_DELAY_MS = 500L
 private const val SEEK_HOLD_INTERVAL_MS = 150L
 private const val SEEK_STEPS_PER_LEVEL = 5
 private const val SEEK_MAX_HOLD_STEP_MS = 60_000L
@@ -141,6 +143,7 @@ fun VideoPlayerController(
     var showMenuController by remember { mutableStateOf(false) }
     var showInfoSeekController by remember { mutableStateOf(false) }
     var showRelatedVideosController by remember(uiState.aid) { mutableStateOf(false) }
+    var ignoreNextConfirmKeyUp by remember { mutableStateOf(false) }
     val showClickableControllers by remember(uiState.aid) {
         derivedStateOf {
             showListController ||
@@ -152,7 +155,8 @@ fun VideoPlayerController(
 
     LaunchedEffect(showClickableControllers, isMaskEditing) {
         if (!showClickableControllers && !isMaskEditing) {
-            controllerFocus.requestFocus()
+            withFrameNanos { }
+            runCatching { controllerFocus.requestFocus() }
         }
     }
 
@@ -233,7 +237,7 @@ fun VideoPlayerController(
         seekCountdown?.cancel()
         seekCountdown =
             scope.launch {
-                delay(1000)
+                delay(SEEK_COMMIT_DELAY_MS)
                 if (heldSeekKey == null) {
                     onSeekGoTime()
                 }
@@ -405,17 +409,24 @@ fun VideoPlayerController(
             startSeekCountdown(restart = false)
         }
 
-        // 非 confirm 键的 KeyUp 事件消费掉
-        if (event.type == KeyEventType.KeyUp && event.key !in confirmKeys) {
+        if (event.key in confirmKeys && event.type == KeyEventType.KeyUp && ignoreNextConfirmKeyUp) {
+            ignoreNextConfirmKeyUp = false
+            return true
+        }
+
+        // 仅在无覆盖层时过滤非 confirm 键的 KeyUp，避免吞掉菜单/选集/控制栏子组件的 KeyUp。
+        if (!showClickableControllers && event.type == KeyEventType.KeyUp && event.key !in confirmKeys) {
             return true
         }
 
         // 自定义快捷键
         if (handleCustomShortcut(event)) return true
 
-        // 播放快捷键（KeyUp 已被顶层过滤，此处均为 KeyDown）
+        // 播放快捷键
         when (event.key) {
             Key.Back -> {
+                if (event.type == KeyEventType.KeyUp) return true
+                if (event.nativeKeyEvent.repeatCount != 0) return true
                 if (showClickableControllers) {
                     closeAllControllers()
                     return true
@@ -426,6 +437,7 @@ fun VideoPlayerController(
 
             Key.Menu, Key(763) -> {
                 if (showMenuController || showRelatedVideosController) return false
+                if (event.type == KeyEventType.KeyUp) return true
                 if (event.nativeKeyEvent.repeatCount == 0) {
                     finishPendingSeek()
                     hideController()
@@ -435,27 +447,31 @@ fun VideoPlayerController(
             }
 
             Key.MediaPlayPause -> {
-                onPlay()
+                if (event.type == KeyEventType.KeyUp) return true
+                if (event.nativeKeyEvent.repeatCount == 0) onPlay()
                 return true
             }
 
             Key.MediaPlay -> {
-                if (uiState.playerState != PlayerState.Playing) onPlay()
+                if (event.type == KeyEventType.KeyUp) return true
+                if (event.nativeKeyEvent.repeatCount == 0 && uiState.playerState != PlayerState.Playing) onPlay()
                 return true
             }
 
             Key.MediaPause -> {
-                if (uiState.playerState == PlayerState.Playing) onPause()
+                if (event.type == KeyEventType.KeyUp) return true
+                if (event.nativeKeyEvent.repeatCount == 0 && uiState.playerState == PlayerState.Playing) onPause()
                 return true
             }
         }
 
-        // 覆盖层未打开时的按键（KeyUp 已被顶层过滤，此处均为 KeyDown）
+        // 覆盖层未打开时的按键（非 confirm 键的 KeyUp 已被顶层过滤）
         if (!showClickableControllers) {
             when (event.key) {
                 in confirmKeys -> {
                     if (event.type == KeyEventType.KeyDown) {
                         if (event.nativeKeyEvent.isLongPress) {
+                            ignoreNextConfirmKeyUp = true
                             showMenuController = true
                         }
                         return true
@@ -607,41 +623,27 @@ fun VideoPlayerController(
             // 视频画面 + 弹幕层
             content()
 
-            // 调试信息
+            // 调试信息（独立子组合内读取 seekerState，避免顶层每 100ms 重组）
             if (Prefs.showPlayerDebugInfo) {
-                Box(
-                    modifier =
-                        Modifier
-                            .align(androidx.compose.ui.Alignment.TopStart)
-                            .padding(8.dp)
-                            .clip(MaterialTheme.shapes.medium)
-                            .background(Color.Black.copy(alpha = 0.5f)),
-                ) {
-                    Text(
-                        modifier = Modifier.padding(8.dp),
-                        text = seekerState.value.debugInfo,
-                        color = Color.White,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-            }
-
-            // 常显进度条
-            if (showPersistentSeek && !showInfoSeekController) {
-                VideoProgressSeek(
-                    modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter),
-                    duration = seekerState.value.totalDuration,
-                    position = seekerState.value.currentTime,
-                    bufferedPercentage = seekerState.value.bufferedPercentage,
-                    isPersistentSeek = true,
+                PlayerDebugOverlay(
+                    seekerState = seekerState,
+                    modifier = Modifier.align(Alignment.TopStart),
                 )
             }
 
-            // 字幕
+            // 常显进度条（独立子组合内读取 seekerState，避免顶层每 100ms 重组）
+            if (showPersistentSeek && !showInfoSeekController) {
+                PersistentProgressSeek(
+                    seekerState = seekerState,
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
+            }
+
+            // 字幕（通过 provider 延迟读取当前时间，避免每 100ms 重组外层）
             if (uiState.subtitleId != -1L) {
                 BottomSubtitle(
                     subtitleData = uiState.subtitleData,
-                    currentTime = seekerState.value.currentTime,
+                    currentTimeProvider = { seekerState.value.currentTime },
                     fontSize =
                         androidx.compose.ui.unit.TextUnit(
                             uiState.subtitleState.fontSize.toFloat(),
@@ -692,12 +694,12 @@ fun VideoPlayerController(
                 )
             }
 
-            // 信息栏 + 进度条 + 按钮
+            // 信息栏 + 进度条 + 按钮（传入 State 隔离重组，隐藏时零读取）
             ControllerVideoInfo(
                 show = showInfoSeekController,
                 isSeeking = isSeeking,
                 goTime = goTime,
-                seekerState = seekerState.value,
+                seekerState = seekerState,
                 title = uiState.title,
                 clock = uiState.clock,
                 onlineWatching = uiState.onlineWatching,
@@ -712,7 +714,10 @@ fun VideoPlayerController(
                 onSeekToPosition = ::onSeekToPosition,
                 onPlayPause = { onPlay() },
                 onDanmakuSwitchChange = { onToggleDanmaku() },
-                onShowSettings = { showMenuController = true },
+                onShowSettings = {
+                    hideController()
+                    showMenuController = true
+                },
                 onShowRelatedVideos = ::openRelatedVideos,
                 onGoToVideoInfo = onGoToVideoDetail,
                 onToggleLoop = { onToggleLoop() },
@@ -779,6 +784,44 @@ fun VideoPlayerController(
             )
         }
     }
+}
+
+/** 独立子组合：仅在开启调试信息时读取 seekerState.debugInfo。 */
+@Composable
+private fun PlayerDebugOverlay(
+    seekerState: State<SeekerState>,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier =
+            modifier
+                .padding(8.dp)
+                .clip(MaterialTheme.shapes.medium)
+                .background(Color.Black.copy(alpha = 0.5f)),
+    ) {
+        Text(
+            modifier = Modifier.padding(8.dp),
+            text = seekerState.value.debugInfo,
+            color = Color.White,
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
+}
+
+/** 独立子组合：仅在常显进度条可见时读取 seekerState。 */
+@Composable
+private fun PersistentProgressSeek(
+    seekerState: State<SeekerState>,
+    modifier: Modifier = Modifier,
+) {
+    val state = seekerState.value
+    VideoProgressSeek(
+        modifier = modifier,
+        duration = state.totalDuration,
+        position = state.currentTime,
+        bufferedPercentage = state.bufferedPercentage,
+        isPersistentSeek = true,
+    )
 }
 
 /**

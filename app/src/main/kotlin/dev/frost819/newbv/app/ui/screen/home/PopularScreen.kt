@@ -77,7 +77,8 @@ fun PopularScreen(
     ) {
         itemsIndexed(
             items = state.popularItems,
-            key = { index, _ -> index },
+            key = { index, item -> "${item.aid}_$index" },
+            contentType = { _, _ -> "popular_video" },
         ) { index, item ->
             val cardData =
                 remember(item) {

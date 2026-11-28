@@ -6,6 +6,7 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -33,7 +34,12 @@ import androidx.compose.ui.focus.onFocusChanged
 class FocusSaver(
     private val savedKey: MutableState<String>,
 ) {
-    private val requesters = mutableMapOf<String, FocusRequester>()
+    // 限制缓存上限，避免长列表长时间滚动后无限累积历史 FocusRequester。
+    private val requesters =
+        object : LinkedHashMap<String, FocusRequester>(32, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, FocusRequester>): Boolean =
+                size > MAX_REQUESTER_CACHE && eldest.key != savedKey.value
+        }
 
     /**
      * 获取指定 key 的 [FocusRequester]。
@@ -75,15 +81,21 @@ class FocusSaver(
         val key = savedKey.value
         LaunchedEffect(this) {
             if (key.isNotEmpty()) {
-                requesters[key]?.let {
-                    kotlinx.coroutines.delay(50)
-                    // 用户已经移到其他条目时，放弃本次恢复。
-                    if (savedKey.value == key) {
-                        runCatching { it.requestFocus() }
+                val requester = requesters[key] ?: return@LaunchedEffect
+                // 逐帧尝试最多 4 帧，相比固定 delay(50) 更跟手且能覆盖懒列表挂载时序。
+                repeat(4) {
+                    withFrameNanos { }
+                    if (savedKey.value != key) return@LaunchedEffect
+                    if (runCatching { requester.requestFocus() }.getOrDefault(false)) {
+                        return@LaunchedEffect
                     }
                 }
             }
         }
+    }
+
+    private companion object {
+        const val MAX_REQUESTER_CACHE = 128
     }
 }
 

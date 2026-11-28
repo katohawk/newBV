@@ -63,7 +63,7 @@ fun SettingsScreen(
     onBack: () -> Unit = {},
 ) {
     var currentMenu by rememberSaveable { mutableStateOf(SettingsMenuNavItem.AudioVideo) }
-    var focusInNav by remember { mutableStateOf(false) }
+    val navFocusRequester = remember { FocusRequester() }
 
     val screenFocusSaver = rememberFocusSaver()
 
@@ -96,12 +96,11 @@ fun SettingsScreen(
             SettingsNav(
                 modifier =
                     Modifier
-                        .onFocusChanged { focusInNav = it.hasFocus }
                         .weight(3f)
                         .fillMaxHeight(),
                 currentMenu = currentMenu,
                 onMenuChanged = { currentMenu = it },
-                isFocusing = focusInNav,
+                navFocusRequester = navFocusRequester,
                 screenFocusSaver = screenFocusSaver,
             )
             SettingContent(
@@ -109,7 +108,7 @@ fun SettingsScreen(
                     Modifier
                         .weight(5f)
                         .fillMaxSize(),
-                onBackNav = { focusInNav = true },
+                onBackNav = { runCatching { navFocusRequester.requestFocus() } },
                 currentMenu = currentMenu,
                 onNavigateToMediaCodec = onNavigateToMediaCodec,
                 onNavigateToLogViewer = onNavigateToLogViewer,
@@ -127,20 +126,12 @@ private fun SettingsNav(
     modifier: Modifier = Modifier,
     currentMenu: SettingsMenuNavItem,
     onMenuChanged: (SettingsMenuNavItem) -> Unit,
-    isFocusing: Boolean,
+    navFocusRequester: FocusRequester,
     screenFocusSaver: FocusSaver,
 ) {
-    val focusRequester = remember { FocusRequester() }
-
-    LaunchedEffect(isFocusing) {
-        if (isFocusing) {
-            runCatching { focusRequester.requestFocus() }
-        }
-    }
-
     LaunchedEffect(Unit) {
         if (screenFocusSaver.savedKeyValue().isEmpty()) {
-            runCatching { focusRequester.requestFocus() }
+            runCatching { navFocusRequester.requestFocus() }
         }
     }
 
@@ -153,7 +144,7 @@ private fun SettingsNav(
             val buttonModifier =
                 if (currentMenu == item) {
                     Modifier
-                        .focusRequester(focusRequester)
+                        .focusRequester(navFocusRequester)
                         .focusSaverItem(screenFocusSaver, "nav_${item.name}")
                         .fillMaxWidth()
                 } else {

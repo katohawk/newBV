@@ -14,7 +14,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -30,6 +32,7 @@ import dev.frost819.newbv.app.ui.component.player.ifElse
 import dev.frost819.newbv.app.ui.component.player.rememberPlayerFocusLoop
 import dev.frost819.newbv.app.viewmodel.player.LocalMenuFocusStateData
 import dev.frost819.newbv.app.viewmodel.player.MenuFocusState
+import kotlinx.coroutines.launch
 
 /**
  * 视频播放器三级设置菜单布局。
@@ -60,20 +63,23 @@ fun <T> PlayerThreeLevelMenu(
     if (categories.isEmpty()) return
 
     val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
     val loop = rememberPlayerFocusLoop(categories.size, scrollToItem = { listState.scrollToItem(it) })
     val focusState = LocalMenuFocusStateData.current
     val restorerFocusRequester = remember { FocusRequester() }
     val focusRequester = remember { FocusRequester() }
+    val valuePanelFocusRequester = remember { FocusRequester() }
     var selectedCategory by remember { mutableStateOf(categories.first()) }
 
     val itemModifier =
         Modifier
             .width(216.dp)
             .padding(horizontal = 8.dp)
+            .focusRequester(valuePanelFocusRequester)
 
     val backToMenu: () -> Unit = {
         onFocusStateChange(MenuFocusState.Menu)
-        focusRequester.requestFocus()
+        runCatching { focusRequester.requestFocus() }
     }
 
     Row(
@@ -118,6 +124,10 @@ fun <T> PlayerThreeLevelMenu(
                     onClick = {
                         selectedCategory = item
                         onFocusStateChange(MenuFocusState.Items)
+                        scope.launch {
+                            withFrameNanos { }
+                            runCatching { valuePanelFocusRequester.requestFocus() }
+                        }
                     },
                     onFocus = { selectedCategory = item },
                 )

@@ -19,11 +19,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -106,7 +108,7 @@ fun ControllerVideoInfo(
     show: Boolean,
     isSeeking: Boolean,
     goTime: Long,
-    seekerState: SeekerState,
+    seekerState: State<SeekerState>,
     title: String,
     clock: Pair<Int, Int>,
     onlineWatching: String,
@@ -155,7 +157,7 @@ fun ControllerVideoInfo(
                 modifier = Modifier.align(Alignment.BottomCenter),
                 isSeeking = isSeeking,
                 goTime = goTime,
-                seekerState = seekerState,
+                seekerStateProvider = { seekerState.value },
                 videoShot = videoShot,
                 videoShotCache = videoShotCache,
                 isPgc = isPgc,
@@ -261,6 +263,8 @@ fun ControllerVideoInfoTop(
 /**
  * 控制器底部信息（缩略图预览 + 时间 + 进度条 + 操作按钮）。
  *
+ * 将高频跳动的进度条区域拆至独立子组合，避免每 100ms 进度刷新重建底部操作按钮行。
+ *
  * @param onDismiss 进度条收到上键时收起控制栏。
  */
 @Composable
@@ -268,7 +272,7 @@ fun ControllerVideoInfoBottom(
     modifier: Modifier = Modifier,
     isSeeking: Boolean,
     goTime: Long,
-    seekerState: SeekerState,
+    seekerStateProvider: () -> SeekerState,
     videoShot: VideoShot?,
     videoShotCache: VideoShotImageCache,
     isPgc: Boolean,
@@ -292,10 +296,19 @@ fun ControllerVideoInfoBottom(
     val buttonsFocusRequester = remember { FocusRequester() }
     val buttonFocusSaver = rememberFocusSaver()
 
-    var isSeekFocused by remember { mutableStateOf(false) }
-
     LaunchedEffect(Unit) {
-        seekFocusRequester.requestFocus()
+        withFrameNanos { }
+        runCatching { seekFocusRequester.requestFocus() }
+    }
+
+    val focusButtonsRow: () -> Unit = {
+        val savedKey = buttonFocusSaver.savedKeyValue()
+        val restored =
+            savedKey.isNotEmpty() &&
+                runCatching { buttonFocusSaver.focusRequesterFor(savedKey).requestFocus() }.getOrDefault(false)
+        if (!restored) {
+            runCatching { buttonsFocusRequester.requestFocus() }
+        }
     }
 
     Column(
@@ -308,158 +321,61 @@ fun ControllerVideoInfoBottom(
             ),
         verticalArrangement = Arrangement.Bottom,
     ) {
-        // Seek 缩略图预览
-        if (isSeeking && videoShot != null) {
-            VideoShot(
-                modifier = Modifier.padding(horizontal = 48.dp),
-                videoShot = videoShot,
-                imageCache = videoShotCache,
-                position = goTime,
-                duration = seekerState.totalDuration,
-                coercedOffset = (-24).dp,
-            )
-        }
+        ControllerSeekSection(
+            isSeeking = isSeeking,
+            goTime = goTime,
+            seekerStateProvider = seekerStateProvider,
+            videoShot = videoShot,
+            videoShotCache = videoShotCache,
+            seekFocusRequester = seekFocusRequester,
+            onDismiss = onDismiss,
+            onSeekKeyDown = onSeekKeyDown,
+            onSeekGoTime = onSeekGoTime,
+            onSeekToPosition = onSeekToPosition,
+            onPlayPause = onPlayPause,
+            onFocusButtonsRow = focusButtonsRow,
+        )
 
-        // 时间显示
-        Row(modifier = Modifier.fillMaxWidth()) {
-            val timeText = if (isSeeking) goTime.formatHourMinSec() else seekerState.currentTime.formatHourMinSec()
-            Text(
-                modifier = Modifier.padding(bottom = 2.dp, start = 24.dp),
-                text = "$timeText / ${seekerState.totalDuration.formatHourMinSec()}",
-                color = MaterialTheme.colorScheme.onSurface,
-                style = TextStyle(shadow = Shadow(color = Color.Black, blurRadius = 1f)),
-            )
-        }
-
-        // Seek bar（可聚焦，处理方向键 + 触屏拖拽）
-        Row(
-            modifier =
-                Modifier
-                    .padding(horizontal = 24.dp)
-                    .border(
-                        width = 1.dp,
-                        color =
-                            MaterialTheme.colorScheme.border.copy(
-                                alpha = if (isSeekFocused) 1f else 0f,
-                            ),
-                        shape =
-                            androidx.compose.foundation.shape
-                                .RoundedCornerShape(8.dp),
-                    ).focusRequester(seekFocusRequester)
-                    .focusable()
-                    .pointerInput(seekerState.totalDuration) {
-                        awaitEachGesture {
-                            val firstDown =
-                                awaitFirstDown(
-                                    requireUnconsumed = false,
-                                    pass = PointerEventPass.Initial,
-                                )
-                            firstDown.consume()
-
-                            while (true) {
-                                val event = awaitPointerEvent(PointerEventPass.Initial)
-                                val change = event.changes.firstOrNull() ?: break
-                                val w = this.size.width.toFloat()
-
-                                if (!change.pressed) {
-                                    // 手指抬起：seek 到最终位置
-                                    if (w > 0 && seekerState.totalDuration > 0) {
-                                        val ratio = (change.position.x / w).coerceIn(0f, 1f)
-                                        val targetTime = (ratio * seekerState.totalDuration).toLong()
-                                        onSeekToPosition(targetTime)
-                                    }
-                                    change.consume()
-                                    break
-                                }
-
-                                if (change.positionChanged()) {
-                                    // 拖拽中：持续 seek 到触摸位置
-                                    if (w > 0 && seekerState.totalDuration > 0) {
-                                        val ratio = (change.position.x / w).coerceIn(0f, 1f)
-                                        val targetTime = (ratio * seekerState.totalDuration).toLong()
-                                        onSeekToPosition(targetTime)
-                                    }
-                                    change.consume()
-                                }
-                            }
-                        }
-                    }.onKeyEvent {
-                        when (it.key) {
-                            Key.DirectionCenter, Key.Enter, Key.Spacebar -> {
-                                if (it.type == KeyEventType.KeyUp) return@onKeyEvent true
-                                if (isSeeking) onSeekGoTime() else onPlayPause()
-                                true
-                            }
-
-                            Key.DirectionLeft, Key.MediaRewind, Key.DirectionRight, Key.MediaFastForward -> {
-                                if (it.type == KeyEventType.KeyDown) {
-                                    onSeekKeyDown(it)
-                                }
-                                true
-                            }
-
-                            Key.DirectionUp -> {
-                                if (it.type == KeyEventType.KeyDown && it.nativeKeyEvent.repeatCount == 0) onDismiss()
-                                true
-                            }
-
-                            Key.DirectionDown -> {
-                                if (it.type == KeyEventType.KeyUp) return@onKeyEvent true
-                                if (it.nativeKeyEvent.repeatCount == 0) buttonsFocusRequester.requestFocus()
-                                true
-                            }
-
-                            else -> false
-                        }
-                    }.onFocusChanged { isSeekFocused = it.isFocused },
-        ) {
-            VideoProgressSeek(
-                modifier = Modifier.fillMaxWidth(),
-                duration = seekerState.totalDuration,
-                position = if (isSeeking) goTime else seekerState.currentTime,
-                bufferedPercentage = seekerState.bufferedPercentage,
-                isPersistentSeek = false,
-            )
-        }
-
-        // 操作按钮行
+        // 操作按钮行（与高频进度解耦，不随播放进度重组）
         val icons =
-            buildList {
-                add(ControllerIcon(R.drawable.play_pause_24px, "播放/暂停", onPlayPause))
-                add(
-                    ControllerIcon(
-                        if (danmakuEnabled) R.drawable.danmaku_on_24px else R.drawable.danmaku_off_24px,
-                        "弹幕开关",
-                        onDanmakuSwitchChange,
-                    ),
-                )
-                add(ControllerIcon(R.drawable.settings_24px, "打开设置", onShowSettings))
-                if (!isPgc) {
-                    add(ControllerIcon(R.drawable.info_24px, "视频信息", onGoToVideoInfo))
-                    add(ControllerIcon(R.drawable.contact_page_24px, "up主页", onGoToUpPage))
+            remember(isPgc, danmakuEnabled, isLooping) {
+                buildList {
+                    add(ControllerIcon(R.drawable.play_pause_24px, "播放/暂停", onPlayPause))
+                    add(
+                        ControllerIcon(
+                            if (danmakuEnabled) R.drawable.danmaku_on_24px else R.drawable.danmaku_off_24px,
+                            "弹幕开关",
+                            onDanmakuSwitchChange,
+                        ),
+                    )
+                    add(ControllerIcon(R.drawable.settings_24px, "打开设置", onShowSettings))
+                    if (!isPgc) {
+                        add(ControllerIcon(R.drawable.info_24px, "视频信息", onGoToVideoInfo))
+                        add(ControllerIcon(R.drawable.contact_page_24px, "up主页", onGoToUpPage))
+                    }
+                    add(ControllerIcon(R.drawable.related_videos_24px, "相关视频", onShowRelatedVideos))
+                    add(
+                        ControllerIcon(
+                            if (isLooping) R.drawable.repeat_one_on_24px else R.drawable.repeat_one_24px,
+                            "循环播放",
+                            onToggleLoop,
+                        ),
+                    )
+                    add(
+                        ControllerIcon(
+                            icon = R.drawable.interaction_24px,
+                            description = "交互",
+                            action = onShowInteraction,
+                        ),
+                    )
+                    add(
+                        ControllerIcon(
+                            icon = R.drawable.comment,
+                            description = "评论",
+                            action = onShowComments,
+                        ),
+                    )
                 }
-                add(ControllerIcon(R.drawable.related_videos_24px, "相关视频", onShowRelatedVideos))
-                add(
-                    ControllerIcon(
-                        if (isLooping) R.drawable.repeat_one_on_24px else R.drawable.repeat_one_24px,
-                        "循环播放",
-                        onToggleLoop,
-                    ),
-                )
-                add(
-                    ControllerIcon(
-                        icon = R.drawable.interaction_24px,
-                        description = "交互",
-                        action = onShowInteraction,
-                    ),
-                )
-                add(
-                    ControllerIcon(
-                        icon = R.drawable.comment,
-                        description = "评论",
-                        action = onShowComments,
-                    ),
-                )
             }
 
         val buttonLoop = rememberPlayerFocusLoop(icons.size, horizontal = true)
@@ -472,7 +388,9 @@ fun ControllerVideoInfoBottom(
                     .onKeyEvent {
                         if (it.key == Key.DirectionUp) {
                             if (it.type == KeyEventType.KeyUp) return@onKeyEvent true
-                            if (it.nativeKeyEvent.repeatCount == 0) seekFocusRequester.requestFocus()
+                            if (it.nativeKeyEvent.repeatCount == 0) {
+                                runCatching { seekFocusRequester.requestFocus() }
+                            }
                             return@onKeyEvent true
                         }
                         false
@@ -501,6 +419,202 @@ fun ControllerVideoInfoBottom(
                 }
             }
         }
+    }
+}
+
+/** 兼容直接传入静态 [SeekerState] 的重载（用于测试与预览）。 */
+@Composable
+fun ControllerVideoInfoBottom(
+    modifier: Modifier = Modifier,
+    isSeeking: Boolean,
+    goTime: Long,
+    seekerState: SeekerState,
+    videoShot: VideoShot?,
+    videoShotCache: VideoShotImageCache,
+    isPgc: Boolean,
+    danmakuEnabled: Boolean,
+    isLooping: Boolean,
+    onDismiss: () -> Unit = {},
+    onSeekKeyDown: (KeyEvent) -> Unit = {},
+    onDirectionLeft: () -> Unit = {},
+    onDirectionRight: () -> Unit = {},
+    onSeekGoTime: () -> Unit,
+    onSeekToPosition: (Long) -> Unit,
+    onPlayPause: () -> Unit,
+    onDanmakuSwitchChange: () -> Unit,
+    onShowSettings: () -> Unit,
+    onShowRelatedVideos: () -> Unit,
+    onGoToVideoInfo: () -> Unit,
+    onToggleLoop: () -> Unit,
+    onGoToUpPage: () -> Unit,
+    onShowInteraction: () -> Unit,
+    onShowComments: () -> Unit,
+) {
+    ControllerVideoInfoBottom(
+        modifier = modifier,
+        isSeeking = isSeeking,
+        goTime = goTime,
+        seekerStateProvider = { seekerState },
+        videoShot = videoShot,
+        videoShotCache = videoShotCache,
+        isPgc = isPgc,
+        danmakuEnabled = danmakuEnabled,
+        isLooping = isLooping,
+        onDismiss = onDismiss,
+        onSeekKeyDown = { event ->
+            onSeekKeyDown(event)
+            if (event.key == Key.DirectionLeft || event.key == Key.MediaRewind) {
+                onDirectionLeft()
+            } else if (event.key == Key.DirectionRight || event.key == Key.MediaFastForward) {
+                onDirectionRight()
+            }
+        },
+        onSeekGoTime = onSeekGoTime,
+        onSeekToPosition = onSeekToPosition,
+        onPlayPause = onPlayPause,
+        onDanmakuSwitchChange = onDanmakuSwitchChange,
+        onShowSettings = onShowSettings,
+        onShowRelatedVideos = onShowRelatedVideos,
+        onGoToVideoInfo = onGoToVideoInfo,
+        onToggleLoop = onToggleLoop,
+        onGoToUpPage = onGoToUpPage,
+        onShowInteraction = onShowInteraction,
+        onShowComments = onShowComments,
+    )
+}
+
+/** 进度条与时间预览区：隔离 [seekerStateProvider] 读取范围，防止影响底部操作按钮行。 */
+@Composable
+private fun ControllerSeekSection(
+    isSeeking: Boolean,
+    goTime: Long,
+    seekerStateProvider: () -> SeekerState,
+    videoShot: VideoShot?,
+    videoShotCache: VideoShotImageCache,
+    seekFocusRequester: FocusRequester,
+    onDismiss: () -> Unit,
+    onSeekKeyDown: (KeyEvent) -> Unit,
+    onSeekGoTime: () -> Unit,
+    onSeekToPosition: (Long) -> Unit,
+    onPlayPause: () -> Unit,
+    onFocusButtonsRow: () -> Unit,
+) {
+    val seekerState = seekerStateProvider()
+    var isSeekFocused by remember { mutableStateOf(false) }
+
+    // Seek 缩略图预览
+    if (isSeeking && videoShot != null) {
+        VideoShot(
+            modifier = Modifier.padding(horizontal = 48.dp),
+            videoShot = videoShot,
+            imageCache = videoShotCache,
+            position = goTime,
+            duration = seekerState.totalDuration,
+            coercedOffset = (-24).dp,
+        )
+    }
+
+    // 时间显示
+    Row(modifier = Modifier.fillMaxWidth()) {
+        val timeText = if (isSeeking) goTime.formatHourMinSec() else seekerState.currentTime.formatHourMinSec()
+        Text(
+            modifier = Modifier.padding(bottom = 2.dp, start = 24.dp),
+            text = "$timeText / ${seekerState.totalDuration.formatHourMinSec()}",
+            color = MaterialTheme.colorScheme.onSurface,
+            style = TextStyle(shadow = Shadow(color = Color.Black, blurRadius = 1f)),
+        )
+    }
+
+    // Seek bar（可聚焦，处理方向键 + 触屏拖拽；2dp 高对比度焦点框便于客厅辨认）
+    Row(
+        modifier =
+            Modifier
+                .padding(horizontal = 24.dp)
+                .border(
+                    width = 2.dp,
+                    color =
+                        MaterialTheme.colorScheme.border.copy(
+                            alpha = if (isSeekFocused) 1f else 0f,
+                        ),
+                    shape =
+                        androidx.compose.foundation.shape
+                            .RoundedCornerShape(8.dp),
+                ).padding(vertical = 2.dp)
+                .focusRequester(seekFocusRequester)
+                .focusable()
+                .pointerInput(seekerState.totalDuration) {
+                    awaitEachGesture {
+                        val firstDown =
+                            awaitFirstDown(
+                                requireUnconsumed = false,
+                                pass = PointerEventPass.Initial,
+                            )
+                        firstDown.consume()
+
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            val change = event.changes.firstOrNull() ?: break
+                            val w = this.size.width.toFloat()
+
+                            if (!change.pressed) {
+                                // 手指抬起：seek 到最终位置
+                                if (w > 0 && seekerState.totalDuration > 0) {
+                                    val ratio = (change.position.x / w).coerceIn(0f, 1f)
+                                    val targetTime = (ratio * seekerState.totalDuration).toLong()
+                                    onSeekToPosition(targetTime)
+                                }
+                                change.consume()
+                                break
+                            }
+
+                            if (change.positionChanged()) {
+                                // 拖拽中：持续 seek 到触摸位置
+                                if (w > 0 && seekerState.totalDuration > 0) {
+                                    val ratio = (change.position.x / w).coerceIn(0f, 1f)
+                                    val targetTime = (ratio * seekerState.totalDuration).toLong()
+                                    onSeekToPosition(targetTime)
+                                }
+                                change.consume()
+                            }
+                        }
+                    }
+                }.onKeyEvent {
+                    when (it.key) {
+                        Key.DirectionCenter, Key.Enter, Key.Spacebar -> {
+                            if (it.type == KeyEventType.KeyUp) return@onKeyEvent true
+                            if (isSeeking) onSeekGoTime() else onPlayPause()
+                            true
+                        }
+
+                        Key.DirectionLeft, Key.MediaRewind, Key.DirectionRight, Key.MediaFastForward -> {
+                            if (it.type == KeyEventType.KeyDown) {
+                                onSeekKeyDown(it)
+                            }
+                            true
+                        }
+
+                        Key.DirectionUp -> {
+                            if (it.type == KeyEventType.KeyDown && it.nativeKeyEvent.repeatCount == 0) onDismiss()
+                            true
+                        }
+
+                        Key.DirectionDown -> {
+                            if (it.type == KeyEventType.KeyUp) return@onKeyEvent true
+                            if (it.nativeKeyEvent.repeatCount == 0) onFocusButtonsRow()
+                            true
+                        }
+
+                        else -> false
+                    }
+                }.onFocusChanged { isSeekFocused = it.isFocused },
+    ) {
+        VideoProgressSeek(
+            modifier = Modifier.fillMaxWidth(),
+            duration = seekerState.totalDuration,
+            position = if (isSeeking) goTime else seekerState.currentTime,
+            bufferedPercentage = seekerState.bufferedPercentage,
+            isPersistentSeek = false,
+        )
     }
 }
 
@@ -549,11 +663,15 @@ private fun ControllerVideoInfoPreview() {
             isSeeking = false,
             goTime = 0L,
             seekerState =
-                SeekerState(
-                    totalDuration = 600_000L,
-                    currentTime = 120_000L,
-                    bufferedPercentage = 50,
-                ),
+                remember {
+                    mutableStateOf(
+                        SeekerState(
+                            totalDuration = 600_000L,
+                            currentTime = 120_000L,
+                            bufferedPercentage = 50,
+                        ),
+                    )
+                },
             title = "示例视频标题",
             clock = Pair(14, 30),
             onlineWatching = "9.4万+",

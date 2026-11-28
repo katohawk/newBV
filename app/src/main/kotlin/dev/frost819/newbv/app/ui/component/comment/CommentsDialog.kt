@@ -789,14 +789,17 @@ private fun CommentImageOverlay(
                     .focusRequester(focusRequester)
                     .focusable()
                     .onPreviewKeyEvent { event ->
-                        if (event.type != KeyEventType.KeyUp) return@onPreviewKeyEvent false
                         when {
-                            event.isDpadLeft() && currentIndex > 0 -> {
-                                onIndexChange(currentIndex - 1)
+                            event.isDpadLeft() -> {
+                                if (event.type == KeyEventType.KeyDown && currentIndex > 0) {
+                                    onIndexChange(currentIndex - 1)
+                                }
                                 true
                             }
-                            event.isDpadRight() && currentIndex < pictures.lastIndex -> {
-                                onIndexChange(currentIndex + 1)
+                            event.isDpadRight() -> {
+                                if (event.type == KeyEventType.KeyDown && currentIndex < pictures.lastIndex) {
+                                    onIndexChange(currentIndex + 1)
+                                }
                                 true
                             }
                             event.isDpadUp() || event.isDpadDown() -> true

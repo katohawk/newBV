@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material.icons.Icons
@@ -48,6 +47,7 @@ import androidx.tv.material3.Text
 import dev.frost819.newbv.app.ui.component.ListFooterTip
 import dev.frost819.newbv.app.ui.component.TopNav
 import dev.frost819.newbv.app.ui.component.TopNavItem
+import dev.frost819.newbv.app.ui.component.TvLazyVerticalGrid
 import dev.frost819.newbv.app.ui.component.buttons.QuickEntryButton
 import dev.frost819.newbv.app.ui.component.focusSaverItem
 import dev.frost819.newbv.app.ui.component.livecard.LiveRoomCard
@@ -214,8 +214,8 @@ fun SearchResultContent(
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            // 结果网格
-            LazyVerticalGrid(
+            // 结果网格（使用 TvLazyVerticalGrid 保持 TV 焦点定轴）
+            TvLazyVerticalGrid(
                 modifier =
                     Modifier
                         .fillMaxSize()
@@ -240,14 +240,18 @@ fun SearchResultContent(
                 verticalArrangement = Arrangement.spacedBy(24.dp),
                 horizontalArrangement = Arrangement.spacedBy(24.dp),
             ) {
-                items(activeResult.items, key = { item ->
-                    when (item) {
-                        is SearchResultItem.VideoItem -> "v_${item.video.aid}"
-                        is SearchResultItem.PgcItem -> "p_${item.pgc.seasonId}"
-                        is SearchResultItem.UserItem -> "u_${item.user.mid}"
-                        is SearchResultItem.LiveRoomItem -> "l_${item.room.roomId}"
-                    }
-                }) { item ->
+                items(
+                    items = activeResult.items,
+                    key = { item ->
+                        when (item) {
+                            is SearchResultItem.VideoItem -> "v_${item.video.aid}"
+                            is SearchResultItem.PgcItem -> "p_${item.pgc.seasonId}"
+                            is SearchResultItem.UserItem -> "u_${item.user.mid}"
+                            is SearchResultItem.LiveRoomItem -> "l_${item.room.roomId}"
+                        }
+                    },
+                    contentType = { item -> item::class.simpleName },
+                ) { item ->
                     when (item) {
                         is SearchResultItem.VideoItem -> {
                             val v = item.video

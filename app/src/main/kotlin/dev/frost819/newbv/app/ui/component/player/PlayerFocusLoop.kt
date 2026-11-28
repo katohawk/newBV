@@ -36,31 +36,35 @@ fun rememberPlayerFocusLoop(
     val scope = rememberCoroutineScope()
     var wrapping by remember { mutableStateOf(false) }
     return { isFirst, isLast ->
-        var modifier: Modifier = Modifier
-        if (isFirst) modifier = modifier.focusRequester(first)
-        if (isLast) modifier = modifier.focusRequester(last)
-        modifier.onPreviewKeyEvent { event ->
-            val previous = if (horizontal) Key.DirectionLeft else Key.DirectionUp
-            val next = if (horizontal) Key.DirectionRight else Key.DirectionDown
-            val toLast = isFirst && event.key == previous
-            val toFirst = isLast && event.key == next
-            if (itemCount == 0 || (!toLast && !toFirst)) {
-                false
-            } else {
-                if (event.type == KeyEventType.KeyDown && !wrapping && itemCount > 1) {
-                    wrapping = true
-                    scope.launch {
-                        try {
-                            scrollToItem(if (toLast) itemCount - 1 else 0)
-                            // Lazy 列表另一端可能尚未挂载，不能直接向离屏节点 requestFocus。
-                            withFrameNanos { }
-                            runCatching { (if (toLast) last else first).requestFocus() }
-                        } finally {
-                            wrapping = false
+        if (!isFirst && !isLast) {
+            Modifier
+        } else {
+            var modifier: Modifier = Modifier
+            if (isFirst) modifier = modifier.focusRequester(first)
+            if (isLast) modifier = modifier.focusRequester(last)
+            modifier.onPreviewKeyEvent { event ->
+                val previous = if (horizontal) Key.DirectionLeft else Key.DirectionUp
+                val next = if (horizontal) Key.DirectionRight else Key.DirectionDown
+                val toLast = isFirst && event.key == previous
+                val toFirst = isLast && event.key == next
+                if (itemCount == 0 || (!toLast && !toFirst)) {
+                    false
+                } else {
+                    if (event.type == KeyEventType.KeyDown && !wrapping && itemCount > 1) {
+                        wrapping = true
+                        scope.launch {
+                            try {
+                                scrollToItem(if (toLast) itemCount - 1 else 0)
+                                // Lazy 列表另一端可能尚未挂载，不能直接向离屏节点 requestFocus。
+                                withFrameNanos { }
+                                runCatching { (if (toLast) last else first).requestFocus() }
+                            } finally {
+                                wrapping = false
+                            }
                         }
                     }
+                    true
                 }
-                true
             }
         }
     }

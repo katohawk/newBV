@@ -46,8 +46,8 @@ object BVColors {
      * 三色相对亮度约 0.41 / 0.25 / 0.08，靠明度阶梯 + 色相双重区分。
      */
 
-    /** 已播放段：在品牌紫同色相上提亮，保证黑底与亮画面上都清晰。 */
-    val PlayerSeekActive = Color(0xFFA9A4E8)
+    /** 已播放段：在哔哩哔哩粉同色相上提亮，保证黑底与亮画面上都清晰且与已缓冲段区分明显。 */
+    val PlayerSeekActive = Color(0xFFFF8DB0)
 
     /** 已缓冲段：中性中灰，明显亮于未缓冲轨道。 */
     val PlayerSeekBuffered = Color(0xFF8A8A8A)

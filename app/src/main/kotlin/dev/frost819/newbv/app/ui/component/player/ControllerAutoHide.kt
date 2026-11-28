@@ -38,6 +38,7 @@ fun rememberControllerAutoHide(
     onHide: () -> Unit,
 ): () -> Unit {
     val interactionTick = remember { mutableIntStateOf(0) }
+    val currentVisible by rememberUpdatedState(visible)
     // onHide 每次重组可能是新 lambda，用 rememberUpdatedState 保证 effect 内始终调用最新实现
     val currentOnHide by rememberUpdatedState(onHide)
 
@@ -48,7 +49,14 @@ fun rememberControllerAutoHide(
         currentOnHide()
     }
 
-    return remember { { interactionTick.intValue++ } }
+    // 隐藏态下按任何键都不更新状态，避免主播放树产生无效重组。
+    return remember {
+        {
+            if (currentVisible) {
+                interactionTick.intValue++
+            }
+        }
+    }
 }
 
 /** 控制器默认自动隐藏时长（毫秒）。 */

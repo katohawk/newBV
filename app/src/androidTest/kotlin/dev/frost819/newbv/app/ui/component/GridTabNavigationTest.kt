@@ -77,8 +77,23 @@ class GridTabNavigationTest {
             val saver = rememberFocusSaver()
             saver.RestoreFocus()
             Row {
-                Box(Modifier.width(40.dp).height(40.dp).focusRequester(tracked).focusSaverItem(saver, "card").focusable())
-                Box(Modifier.width(40.dp).height(40.dp).testTag("other").focusRequester(other).focusable())
+                Box(
+                    Modifier
+                        .width(
+                            40.dp,
+                        ).height(40.dp)
+                        .focusRequester(tracked)
+                        .focusSaverItem(saver, "card")
+                        .focusable(),
+                )
+                Box(
+                    Modifier
+                        .width(40.dp)
+                        .height(40.dp)
+                        .testTag("other")
+                        .focusRequester(other)
+                        .focusable(),
+                )
             }
         }
 

@@ -23,9 +23,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -184,6 +184,13 @@ fun SmallVideoCard(
         }
 
     val hasAnyAction = actions.isNotEmpty()
+    val allowLongPress = openActionsOnLongPress && hasAnyAction
+    val onLongClickAction: (() -> Unit)? =
+        if (allowLongPress) {
+            { showActions = true }
+        } else {
+            null
+        }
 
     BackHandler(enabled = showActions) {
         showActions = false
@@ -191,7 +198,8 @@ fun SmallVideoCard(
 
     LaunchedEffect(showActions) {
         if (showActions && hasAnyAction) {
-            firstButtonRequester.requestFocus()
+            withFrameNanos { }
+            runCatching { firstButtonRequester.requestFocus() }
         } else if (!showActions) {
             releaseLongPress = false
         }
@@ -200,25 +208,25 @@ fun SmallVideoCard(
     Column(modifier = modifier.fillMaxWidth()) {
         Card(
             onClick = { if (!showActions) onClick() },
-            onLongClick = {
-                if (openActionsOnLongPress && hasAnyAction) showActions = true
-            },
+            onLongClick = onLongClickAction,
             modifier =
                 Modifier
                     .fillMaxWidth()
                     .aspectRatio(1.6f)
                     .touchClickable(
                         onClick = { if (!showActions) onClick() },
-                        onLongClick = { if (openActionsOnLongPress && hasAnyAction) showActions = true },
+                        onLongClick = onLongClickAction,
                     ).onFocusChanged { focusState ->
                         if (!focusState.hasFocus) showActions = false
                     }.onKeyEvent { event ->
-                        // 遥控器菜单键与长按等效：弹出/收起快捷操作面板；
+                        // 遥控器菜单键与长按等效：按下即弹出/收起快捷操作面板；
                         // 消费事件后不会再冒泡到 HomeContent 触发刷新
-                        if (event.key == Key.Menu && event.type == KeyEventType.KeyUp && hasAnyAction) {
-                            showActions = !showActions
-                            // 菜单键打开时无需长按防误触保护
-                            releaseLongPress = showActions
+                        if (event.key == Key.Menu && hasAnyAction) {
+                            if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) {
+                                showActions = !showActions
+                                // 菜单键打开时无需长按防误触保护
+                                releaseLongPress = showActions
+                            }
                             true
                         } else {
                             false
@@ -290,6 +298,30 @@ fun SmallVideoCard(
     }
 }
 
+private val COVER_BOTTOM_SCRIM =
+    Brush.verticalGradient(
+        colors =
+            listOf(
+                Color.Transparent,
+                Color.Black.copy(alpha = 0.5f),
+            ),
+    )
+
+/**
+ * 为 B 站 CDN 封面原图追加轻量缩略图参数，降低 TV 盒子列表快速滑动时的带宽与解码 GC 压力。
+ */
+internal fun optimizeBiliCoverUrl(url: String): String {
+    if (url.isBlank() || '@' in url || '?' in url) return url
+    val lower = url.lowercase()
+    if (!lower.contains("hdslb.com")) return url
+    val hasImageExt =
+        lower.endsWith(".jpg") ||
+            lower.endsWith(".jpeg") ||
+            lower.endsWith(".png") ||
+            lower.endsWith(".webp")
+    return if (hasImageExt) "$url@672w_378h_1c.webp" else url
+}
+
 /**
  * 卡片封面区域。
  *
@@ -304,19 +336,14 @@ private fun CardCover(
     time: String,
     progress: Float? = null,
 ) {
+    val optimizedCover = remember(cover) { optimizeBiliCoverUrl(cover) }
     Box(
-        modifier =
-            modifier
-                .fillMaxSize()
-                .clip(MaterialTheme.shapes.large),
+        modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.BottomCenter,
     ) {
         AsyncImage(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .clip(MaterialTheme.shapes.large),
-            model = cover,
+            modifier = Modifier.fillMaxSize(),
+            model = optimizedCover,
             contentDescription = null,
             contentScale = ContentScale.Crop,
         )
@@ -326,15 +353,7 @@ private fun CardCover(
                 Modifier
                     .fillMaxWidth()
                     .height(48.dp)
-                    .background(
-                        Brush.verticalGradient(
-                            colors =
-                                listOf(
-                                    Color.Transparent,
-                                    Color.Black.copy(alpha = 0.5f),
-                                ),
-                        ),
-                    ),
+                    .background(COVER_BOTTOM_SCRIM),
         )
 
         Row(
