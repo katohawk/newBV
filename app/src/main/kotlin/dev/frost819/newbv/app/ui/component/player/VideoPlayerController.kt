@@ -75,6 +75,14 @@ private const val SEEK_STEPS_PER_LEVEL = 5
 private const val SEEK_MAX_HOLD_STEP_MS = 60_000L
 
 /**
+ * 判断当前播放是否包含可切换的多集、合集或多 P。
+ *
+ * 用于智能上键（多集直达选集，单集直达相关推荐）及底部控制栏是否展示「选集」快捷入口。
+ */
+internal fun hasSelectableEpisodes(videoList: List<VideoListItem>): Boolean =
+    videoList.size > 1 || videoList.any { (it.ugcPages?.size ?: 0) > 1 }
+
+/**
  * 播放器根控制器。
  *
  * 管理所有覆盖层的可见性和焦点路由，处理 D-pad 按键事件、seek 加速、
@@ -142,8 +150,11 @@ fun VideoPlayerController(
     var showListController by remember { mutableStateOf(false) }
     var showMenuController by remember { mutableStateOf(false) }
     var showInfoSeekController by remember { mutableStateOf(false) }
+    // 下键呼出底栏时默认直接落焦高频按钮行；左右键快进或触屏呼出时落焦进度条。
+    var preferButtonsFocus by remember { mutableStateOf(false) }
     var showRelatedVideosController by remember(uiState.aid) { mutableStateOf(false) }
     var ignoreNextConfirmKeyUp by remember { mutableStateOf(false) }
+    val hasMultiEpisodes = remember(uiState.videoList) { hasSelectableEpisodes(uiState.videoList) }
     val showClickableControllers by remember(uiState.aid) {
         derivedStateOf {
             showListController ||
@@ -254,6 +265,7 @@ fun VideoPlayerController(
         seekChangeCount = if (rapidTap) seekChangeCount + 1 else 0
         lastSeekChangeTime = eventTime
         val step = SEEK_STEP_MS + seekChangeCount / SEEK_STEPS_PER_LEVEL * SEEK_ACCELERATION_MS
+        preferButtonsFocus = false
         showInfoSeekController = true
         advanceSeek(direction * step)
 
@@ -302,6 +314,19 @@ fun VideoPlayerController(
         finishPendingSeek()
         closeAllControllers()
         showRelatedVideosController = true
+    }
+
+    fun openEpisodesList() {
+        finishPendingSeek()
+        closeAllControllers()
+        showListController = true
+    }
+
+    fun toggleSettingsMenu() {
+        finishPendingSeek()
+        val next = !showMenuController
+        closeAllControllers()
+        showMenuController = next
     }
 
     /**
@@ -436,12 +461,10 @@ fun VideoPlayerController(
             }
 
             Key.Menu, Key(763) -> {
-                if (showMenuController || showRelatedVideosController) return false
                 if (event.type == KeyEventType.KeyUp) return true
                 if (event.nativeKeyEvent.repeatCount == 0) {
-                    finishPendingSeek()
-                    hideController()
-                    showListController = !showListController
+                    // 菜单键回归 TV 端直觉：统一开关右侧设置菜单（画质/倍速/弹幕/字幕）
+                    toggleSettingsMenu()
                 }
                 return true
             }
@@ -487,13 +510,20 @@ fun VideoPlayerController(
 
                 Key.DirectionUp -> {
                     if (event.nativeKeyEvent.repeatCount == 0) {
-                        openRelatedVideos()
+                        // 智能上键：多集/多P 直达选集列表，单集直达相关推荐
+                        if (hasMultiEpisodes) {
+                            openEpisodesList()
+                        } else {
+                            openRelatedVideos()
+                        }
                     }
                     return true
                 }
 
                 Key.DirectionDown -> {
                     if (event.nativeKeyEvent.repeatCount == 0) {
+                        // 下键呼出底栏直接聚焦常用操作按钮行，避免先卡进度条多按一次
+                        preferButtonsFocus = true
                         showInfoSeekController = true
                     }
                     return true
@@ -536,6 +566,7 @@ fun VideoPlayerController(
                                     if (showInfoSeekController) {
                                         hideController()
                                     } else {
+                                        preferButtonsFocus = false
                                         showInfoSeekController = true
                                     }
                                 } else {
@@ -546,6 +577,7 @@ fun VideoPlayerController(
                             onSeekDelta = { deltaMs ->
                                 stopHoldingSeek()
                                 advanceSeek(deltaMs)
+                                preferButtonsFocus = false
                                 showInfoSeekController = true
                                 // 拖动过程中持续续期，避免慢速拖动时控制器被自动隐藏
                                 onInteraction()
@@ -706,6 +738,8 @@ fun VideoPlayerController(
                 videoShot = uiState.videoShot,
                 videoShotCache = videoShotCache,
                 isPgc = isPgc,
+                hasMultiEpisodes = hasMultiEpisodes,
+                preferButtonsFocus = preferButtonsFocus,
                 danmakuEnabled = uiState.danmakuState.enabledTypes.isNotEmpty(),
                 isLooping = isLooping,
                 onDismiss = ::hideController,
@@ -718,7 +752,9 @@ fun VideoPlayerController(
                     hideController()
                     showMenuController = true
                 },
+                onShowEpisodes = ::openEpisodesList,
                 onShowRelatedVideos = ::openRelatedVideos,
+                onDownFromButtons = ::openRelatedVideos,
                 onGoToVideoInfo = onGoToVideoDetail,
                 onToggleLoop = { onToggleLoop() },
                 onGoToUpPage = onGoToUpPage,
@@ -727,13 +763,14 @@ fun VideoPlayerController(
             )
 
             // 分集列表
-            // 切换视频后保持列表展开，方便连续选集；按返回键收起
+            // 切换视频后保持列表展开，方便连续选集；按返回键或右键收起
             VideoListController(
                 onVideoFocused = onVideoFocused,
                 show = showListController,
                 currentCid = uiState.cid,
                 videoList = uiState.videoList,
                 onPlayNewVideo = onPlayNewVideo,
+                onDismiss = ::closeAllControllers,
             )
 
             // 设置菜单

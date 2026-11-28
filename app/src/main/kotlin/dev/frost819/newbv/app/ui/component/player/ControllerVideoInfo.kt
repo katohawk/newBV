@@ -115,6 +115,8 @@ fun ControllerVideoInfo(
     videoShot: VideoShot?,
     videoShotCache: VideoShotImageCache,
     isPgc: Boolean,
+    hasMultiEpisodes: Boolean = false,
+    preferButtonsFocus: Boolean = false,
     danmakuEnabled: Boolean,
     isLooping: Boolean,
     onDismiss: () -> Unit,
@@ -124,7 +126,9 @@ fun ControllerVideoInfo(
     onPlayPause: () -> Unit,
     onDanmakuSwitchChange: () -> Unit,
     onShowSettings: () -> Unit,
+    onShowEpisodes: () -> Unit = {},
     onShowRelatedVideos: () -> Unit,
+    onDownFromButtons: () -> Unit = {},
     onGoToVideoInfo: () -> Unit,
     onToggleLoop: () -> Unit,
     onGoToUpPage: () -> Unit,
@@ -161,6 +165,8 @@ fun ControllerVideoInfo(
                 videoShot = videoShot,
                 videoShotCache = videoShotCache,
                 isPgc = isPgc,
+                hasMultiEpisodes = hasMultiEpisodes,
+                preferButtonsFocus = preferButtonsFocus,
                 danmakuEnabled = danmakuEnabled,
                 isLooping = isLooping,
                 onDismiss = onDismiss,
@@ -170,7 +176,9 @@ fun ControllerVideoInfo(
                 onPlayPause = onPlayPause,
                 onDanmakuSwitchChange = onDanmakuSwitchChange,
                 onShowSettings = onShowSettings,
+                onShowEpisodes = onShowEpisodes,
                 onShowRelatedVideos = onShowRelatedVideos,
+                onDownFromButtons = onDownFromButtons,
                 onGoToVideoInfo = onGoToVideoInfo,
                 onToggleLoop = onToggleLoop,
                 onGoToUpPage = onGoToUpPage,
@@ -276,6 +284,8 @@ fun ControllerVideoInfoBottom(
     videoShot: VideoShot?,
     videoShotCache: VideoShotImageCache,
     isPgc: Boolean,
+    hasMultiEpisodes: Boolean = false,
+    preferButtonsFocus: Boolean = false,
     danmakuEnabled: Boolean,
     isLooping: Boolean,
     onDismiss: () -> Unit,
@@ -285,7 +295,9 @@ fun ControllerVideoInfoBottom(
     onPlayPause: () -> Unit,
     onDanmakuSwitchChange: () -> Unit,
     onShowSettings: () -> Unit,
+    onShowEpisodes: () -> Unit = {},
     onShowRelatedVideos: () -> Unit,
+    onDownFromButtons: () -> Unit = {},
     onGoToVideoInfo: () -> Unit,
     onToggleLoop: () -> Unit,
     onGoToUpPage: () -> Unit,
@@ -296,11 +308,6 @@ fun ControllerVideoInfoBottom(
     val buttonsFocusRequester = remember { FocusRequester() }
     val buttonFocusSaver = rememberFocusSaver()
 
-    LaunchedEffect(Unit) {
-        withFrameNanos { }
-        runCatching { seekFocusRequester.requestFocus() }
-    }
-
     val focusButtonsRow: () -> Unit = {
         val savedKey = buttonFocusSaver.savedKeyValue()
         val restored =
@@ -308,6 +315,15 @@ fun ControllerVideoInfoBottom(
                 runCatching { buttonFocusSaver.focusRequesterFor(savedKey).requestFocus() }.getOrDefault(false)
         if (!restored) {
             runCatching { buttonsFocusRequester.requestFocus() }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        withFrameNanos { }
+        if (preferButtonsFocus) {
+            focusButtonsRow()
+        } else {
+            runCatching { seekFocusRequester.requestFocus() }
         }
     }
 
@@ -336,36 +352,18 @@ fun ControllerVideoInfoBottom(
             onFocusButtonsRow = focusButtonsRow,
         )
 
-        // 操作按钮行（与高频进度解耦，不随播放进度重组）
+        // 操作按钮行（高频前置：选集/弹幕/评论/设置/互动/相关推荐；OK 键已管暂停故放末尾）
         val icons =
-            remember(isPgc, danmakuEnabled, isLooping) {
+            remember(isPgc, hasMultiEpisodes, danmakuEnabled, isLooping) {
                 buildList {
-                    add(ControllerIcon(R.drawable.play_pause_24px, "播放/暂停", onPlayPause))
+                    if (hasMultiEpisodes) {
+                        add(ControllerIcon(R.drawable.episodes_24px, "选集", onShowEpisodes))
+                    }
                     add(
                         ControllerIcon(
                             if (danmakuEnabled) R.drawable.danmaku_on_24px else R.drawable.danmaku_off_24px,
                             "弹幕开关",
                             onDanmakuSwitchChange,
-                        ),
-                    )
-                    add(ControllerIcon(R.drawable.settings_24px, "打开设置", onShowSettings))
-                    if (!isPgc) {
-                        add(ControllerIcon(R.drawable.info_24px, "视频信息", onGoToVideoInfo))
-                        add(ControllerIcon(R.drawable.contact_page_24px, "up主页", onGoToUpPage))
-                    }
-                    add(ControllerIcon(R.drawable.related_videos_24px, "相关视频", onShowRelatedVideos))
-                    add(
-                        ControllerIcon(
-                            if (isLooping) R.drawable.repeat_one_on_24px else R.drawable.repeat_one_24px,
-                            "循环播放",
-                            onToggleLoop,
-                        ),
-                    )
-                    add(
-                        ControllerIcon(
-                            icon = R.drawable.interaction_24px,
-                            description = "交互",
-                            action = onShowInteraction,
                         ),
                     )
                     add(
@@ -375,6 +373,27 @@ fun ControllerVideoInfoBottom(
                             action = onShowComments,
                         ),
                     )
+                    add(ControllerIcon(R.drawable.settings_24px, "打开设置", onShowSettings))
+                    add(
+                        ControllerIcon(
+                            icon = R.drawable.interaction_24px,
+                            description = "交互",
+                            action = onShowInteraction,
+                        ),
+                    )
+                    add(ControllerIcon(R.drawable.related_videos_24px, "相关视频", onShowRelatedVideos))
+                    add(
+                        ControllerIcon(
+                            if (isLooping) R.drawable.repeat_one_on_24px else R.drawable.repeat_one_24px,
+                            "循环播放",
+                            onToggleLoop,
+                        ),
+                    )
+                    if (!isPgc) {
+                        add(ControllerIcon(R.drawable.info_24px, "视频信息", onGoToVideoInfo))
+                        add(ControllerIcon(R.drawable.contact_page_24px, "up主页", onGoToUpPage))
+                    }
+                    add(ControllerIcon(R.drawable.play_pause_24px, "播放/暂停", onPlayPause))
                 }
             }
 
@@ -386,14 +405,25 @@ fun ControllerVideoInfoBottom(
                     .fillMaxWidth()
                     .focusRequester(buttonsFocusRequester)
                     .onKeyEvent {
-                        if (it.key == Key.DirectionUp) {
-                            if (it.type == KeyEventType.KeyUp) return@onKeyEvent true
-                            if (it.nativeKeyEvent.repeatCount == 0) {
-                                runCatching { seekFocusRequester.requestFocus() }
+                        when (it.key) {
+                            Key.DirectionUp -> {
+                                if (it.type == KeyEventType.KeyUp) return@onKeyEvent true
+                                if (it.nativeKeyEvent.repeatCount == 0) {
+                                    runCatching { seekFocusRequester.requestFocus() }
+                                }
+                                true
                             }
-                            return@onKeyEvent true
+
+                            Key.DirectionDown -> {
+                                if (it.type == KeyEventType.KeyUp) return@onKeyEvent true
+                                if (it.nativeKeyEvent.repeatCount == 0) {
+                                    onDownFromButtons()
+                                }
+                                true
+                            }
+
+                            else -> false
                         }
-                        false
                     }.padding(horizontal = 24.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.Start),
         ) {

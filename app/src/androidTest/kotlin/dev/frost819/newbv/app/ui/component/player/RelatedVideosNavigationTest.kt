@@ -147,10 +147,10 @@ class RelatedVideosNavigationTest {
     }
 
     private fun openButtons() {
+        // 下键呼出底栏时焦点直接落到首个高频操作按钮（单集为弹幕开关）
         press(Key.DirectionDown)
         composeRule.onNodeWithTag("related_videos").assertDoesNotExist()
-        press(Key.DirectionDown)
-        composeRule.onNodeWithContentDescription("播放/暂停").assertIsFocused()
+        composeRule.onNodeWithContentDescription("弹幕开关").assertIsFocused()
     }
 
     private fun focusedCard(aid: Long) =
@@ -181,6 +181,8 @@ class RelatedVideosNavigationTest {
     fun held_rewind_from_focused_progress_stops_at_start() {
         content()
         press(Key.DirectionDown)
+        // 底栏默认落焦按钮行，按上键切到进度条再长按快退
+        press(Key.DirectionUp)
         composeRule.mainClock.autoAdvance = false
         val root = composeRule.onNodeWithTag("player_root")
 
@@ -359,22 +361,15 @@ class RelatedVideosNavigationTest {
     }
 
     @Test
-    fun menu_and_function_keys_toggle_episode_list_without_playing() {
+    fun menu_and_function_keys_toggle_settings_menu_without_playing() {
         content()
-        composeRule.runOnIdle {
-            state.value =
-                state.value.copy(
-                    cid = 101,
-                    videoList = listOf(VideoListItem(aid = 100, cid = 101, title = "测试分集")),
-                )
-        }
 
         for (key in listOf(Key.Menu, Key(763))) {
             press(key)
-            composeRule.onNodeWithText("测试分集").assertIsDisplayed()
+            composeRule.onNodeWithText("画质").assertIsDisplayed()
             composeRule.onNodeWithTag("related_videos").assertDoesNotExist()
             press(key)
-            composeRule.onNodeWithText("测试分集").assertDoesNotExist()
+            composeRule.onNodeWithText("画质").assertDoesNotExist()
             composeRule.onNodeWithContentDescription("播放/暂停").assertDoesNotExist()
             composeRule.onNodeWithTag("player_root").assertIsFocused()
         }
@@ -385,7 +380,7 @@ class RelatedVideosNavigationTest {
     }
 
     @Test
-    fun menu_from_playback_controls_focuses_current_part_and_ok_plays_highlighted_part() {
+    fun up_on_multi_part_video_opens_episode_list_and_right_dismisses() {
         content()
         val pages =
             listOf(
@@ -400,16 +395,15 @@ class RelatedVideosNavigationTest {
                 )
         }
 
-        press(Key.DirectionDown)
-        press(Key.Menu)
+        press(Key.DirectionUp)
         composeRule.onNodeWithText("第一段").assertIsFocused()
         press(Key.DirectionDown)
         composeRule.onNodeWithText("第二段").assertIsFocused()
         composeRule.runOnIdle { assertThat(selectedParts).isEmpty() }
         press(Key.DirectionCenter)
-        press(Key.Menu)
-        press(Key.Menu)
-        composeRule.onNodeWithText("第二段").assertIsFocused()
+        press(Key.DirectionRight)
+        composeRule.onNodeWithText("第二段").assertDoesNotExist()
+        composeRule.onNodeWithTag("player_root").assertIsFocused()
         composeRule.runOnIdle {
             assertThat(selectedParts).containsExactly(102L)
             assertThat(exits).isEqualTo(0)
@@ -417,30 +411,25 @@ class RelatedVideosNavigationTest {
     }
 
     @Test
-    fun up_from_progress_hides_controls_without_opening_recommendations() {
+    fun up_from_buttons_moves_to_progress_then_hides_controls() {
         content()
-        press(Key.DirectionDown)
-        composeRule.onNodeWithContentDescription("播放/暂停").assertIsDisplayed()
-        press(Key.DirectionUp)
-        composeRule.onNodeWithContentDescription("播放/暂停").assertDoesNotExist()
-        composeRule.onNodeWithTag("related_videos").assertDoesNotExist()
-        composeRule.onNodeWithTag("player_root").assertIsFocused()
-
         openButtons()
         press(Key.DirectionUp)
-        composeRule.onNodeWithContentDescription("播放/暂停").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("弹幕开关").assertIsDisplayed()
         press(Key.DirectionUp)
-        composeRule.onNodeWithContentDescription("播放/暂停").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("弹幕开关").assertDoesNotExist()
         composeRule.onNodeWithTag("related_videos").assertDoesNotExist()
         composeRule.onNodeWithTag("player_root").assertIsFocused()
     }
 
     @Test
-    fun down_from_buttons_no_longer_opens_panel_and_settings_button_still_works() {
+    fun down_from_buttons_opens_related_videos_and_settings_button_still_works() {
         content()
         openButtons()
         press(Key.DirectionDown)
-        composeRule.onNodeWithTag("related_videos").assertDoesNotExist()
+        focusedCard(1).assertIsFocused()
+        press(Key.Back)
+        openButtons()
         composeRule.onNodeWithContentDescription("打开设置").performClick()
         composeRule.onNodeWithText("画质").assertIsDisplayed()
         composeRule.onNodeWithTag("related_videos").assertDoesNotExist()

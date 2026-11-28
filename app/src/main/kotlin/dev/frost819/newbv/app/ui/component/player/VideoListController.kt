@@ -30,6 +30,11 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -95,6 +100,7 @@ fun VideoListController(
     videoList: List<VideoListItem>,
     onPlayNewVideo: (VideoListItem) -> Unit,
     onVideoFocused: (Long) -> Unit = {},
+    onDismiss: () -> Unit = {},
 ) {
     val listState = rememberLazyListState()
     var expanded by remember(videoList.map { it.cid }) { mutableStateOf(emptySet<Long>()) }
@@ -128,7 +134,18 @@ fun VideoListController(
 
     AnimatedVisibility(visible = show, enter = expandHorizontally(), exit = shrinkHorizontally()) {
         Surface(
-            modifier = modifier,
+            modifier =
+                modifier.onPreviewKeyEvent { event ->
+                    // 选集位于屏幕左侧，按右键往视频画面方向顺手收起。
+                    if (event.key == Key.DirectionRight) {
+                        if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) {
+                            onDismiss()
+                        }
+                        true
+                    } else {
+                        false
+                    }
+                },
             colors = SurfaceDefaults.colors(containerColor = Color.Black.copy(alpha = 0.5f)),
         ) {
             Box(
