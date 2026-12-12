@@ -2,6 +2,7 @@ package dev.frost819.newbv.biliapi.entity.user
 
 import bilibili.app.dynamic.v2.DynModuleType
 import bilibili.app.dynamic.v2.ModuleDynamic
+import dev.frost819.newbv.biliapi.http.util.smartDate
 import dev.frost819.newbv.biliapi.util.BiliLogger
 
 data class DynamicVideoData(
@@ -87,7 +88,7 @@ data class DynamicVideo(
                 duration = convertStringTimeToSeconds(archive.durationText),
                 play = convertStringPlayCountToNumberPlayCount(archive.stat.play),
                 danmaku = convertStringPlayCountToNumberPlayCount(archive.stat.danmaku),
-                pubTime = author.pubTime,
+                pubTime = author.pubTs.smartDate ?: author.pubTime,
             )
         }
 

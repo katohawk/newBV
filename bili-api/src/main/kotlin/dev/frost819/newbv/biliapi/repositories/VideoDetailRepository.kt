@@ -29,6 +29,9 @@ class VideoDetailRepository(
                 ViewGrpcKt.ViewCoroutineStub(channelRepository.requireDefaultChannel())
             }.getOrNull()
 
+    /** 按 AV 号批量读取卡片缺少的公开投稿时间（Unix 秒）。 */
+    suspend fun getCardPublishDates(aids: List<Long>): Map<Long, Long> = BiliHttpApi.getVideoCardPublishDates(aids)
+
     /**
      * 获取详情和续播历史；播放器可省略 Web 操作状态，起播后另行加载。
      * @param includeUserActions 是否等待点赞／投币／收藏状态，默认保持详情页行为。

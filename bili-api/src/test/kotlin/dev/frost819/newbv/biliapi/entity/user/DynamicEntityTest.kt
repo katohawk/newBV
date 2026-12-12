@@ -59,6 +59,7 @@ class DynamicEntityTest {
                 play = "5万",
                 danmaku = "1000",
                 durationText = "10:30",
+                pubTs = (System.currentTimeMillis() / 1000 - 3 * 3600 - 60).toInt(),
             )
 
         val video = DynamicVideo.fromDynamicVideoItem(item)
@@ -73,7 +74,7 @@ class DynamicEntityTest {
         assertThat(video.duration).isEqualTo(630)
         assertThat(video.play).isEqualTo(50000)
         assertThat(video.danmaku).isEqualTo(1000)
-        assertThat(video.pubTime).isEqualTo("2024-01-01 12:00")
+        assertThat(video.pubTime).isEqualTo("3小时前")
     }
 
     @Test
@@ -190,6 +191,7 @@ class DynamicEntityTest {
         play: String = "1000",
         danmaku: String = "100",
         durationText: String = "05:00",
+        pubTs: Int = 1704067200,
     ) = HttpDynamicItem(
         basic =
             HttpDynamicItem.Basic(
@@ -233,7 +235,7 @@ class DynamicEntityTest {
                         pubAction = "",
                         pubLocationText = "",
                         pubTime = "2024-01-01 12:00",
-                        pubTs = 1704067200,
+                        pubTs = pubTs,
                         type = "DYNAMIC_TYPE_WORD",
                         vip =
                             Vip(

@@ -31,6 +31,8 @@ import dev.frost819.newbv.app.util.ToastUtils
 import dev.frost819.newbv.app.util.formatHourMinSec
 import dev.frost819.newbv.app.viewmodel.personal.PersonalUiEffect
 import dev.frost819.newbv.app.viewmodel.personal.PersonalViewModel
+import dev.frost819.newbv.biliapi.entity.user.ToViewItemType
+import dev.frost819.newbv.biliapi.http.util.toSmartDate
 
 /**
  * 稍后再看页面。
@@ -136,6 +138,8 @@ fun ToViewScreen(
                             timeString = timeString,
                             upName = item.author,
                             upMid = item.mid,
+                            canLookupPublishDate = item.type == ToViewItemType.Archive,
+                            pubTime = item.pubdate.toSmartDate(),
                             progress = progressRatio,
                         )
                     }
@@ -183,6 +187,8 @@ fun ToViewScreen(
                             timeString = "已看完 / ${durationMs.formatHourMinSec()}",
                             upName = item.author,
                             upMid = item.mid,
+                            canLookupPublishDate = item.type == ToViewItemType.Archive,
+                            pubTime = item.pubdate.toSmartDate(),
                             progress = 1f,
                         )
                     }

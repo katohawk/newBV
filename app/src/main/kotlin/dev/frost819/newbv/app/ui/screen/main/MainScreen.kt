@@ -171,7 +171,7 @@ fun MainScreen(
                 label = "main-animated-content",
                 transitionSpec = {
                     val coefficient = 24
-                    if (targetState.ordinal < initialState.ordinal) {
+                    if (leftNaviDisplayOrder.indexOf(targetState) < leftNaviDisplayOrder.indexOf(initialState)) {
                         fadeIn(tween(120)) + slideInVertically(tween(120)) { -it / coefficient } togetherWith
                             fadeOut(tween(100)) + slideOutVertically(tween(100)) { it / coefficient }
                     } else {

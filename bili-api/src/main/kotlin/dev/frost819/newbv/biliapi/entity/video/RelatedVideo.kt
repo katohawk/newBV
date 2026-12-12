@@ -7,7 +7,7 @@ import dev.frost819.newbv.biliapi.entity.user.Author
  * 相关视频条目。
  *
  * @property pubdate 稿件发布时间（秒级时间戳）；0 表示未知。
- *   仅 Web 接口返回该字段；App gRPC 的 `Relate` 不含发布时间，此时为 0（卡片不显示日期）。
+ *   仅 Web 接口返回该字段；App gRPC 的 `Relate` 不含发布时间，此时为 0，由视频卡片按 AV 号补查。
  */
 data class RelatedVideo(
     val aid: Long,

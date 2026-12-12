@@ -31,6 +31,7 @@ import dev.frost819.newbv.app.util.formatHourMinSec
 import dev.frost819.newbv.app.viewmodel.common.CollectWatchLaterEffects
 import dev.frost819.newbv.app.viewmodel.common.WatchLaterViewModel
 import dev.frost819.newbv.app.viewmodel.personal.PersonalViewModel
+import dev.frost819.newbv.biliapi.entity.user.HistoryItemType
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 
@@ -138,6 +139,7 @@ fun HistoryScreen(
                         timeString = timeString,
                         upName = item.author,
                         upMid = item.mid,
+                        canLookupPublishDate = item.type == HistoryItemType.Archive,
                         progress = progressRatio,
                     )
                 }

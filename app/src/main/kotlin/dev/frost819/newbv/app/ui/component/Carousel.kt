@@ -159,7 +159,7 @@ private fun Carousel(
                         it.type == KeyEventType.KeyUp -> false
                         it.key == Key.DirectionLeft -> {
                             if (currentIndex == 0) {
-                                // 首张按左键放行，允许焦点返回左侧导航栏。
+                                // 首张放行，由影视网格处理分类边界。
                                 false
                             } else {
                                 isMovingBackward = true
@@ -168,9 +168,9 @@ private fun Carousel(
                             }
                         }
 
-                        it.key == Key.DirectionRight -> {
+                        it.key == Key.DirectionRight && currentIndex < itemCount - 1 -> {
                             isMovingBackward = false
-                            currentIndex = (currentIndex + 1) % itemCount
+                            currentIndex++
                             true
                         }
 

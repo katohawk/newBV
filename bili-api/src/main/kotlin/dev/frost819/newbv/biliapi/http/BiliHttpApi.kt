@@ -69,6 +69,7 @@ import dev.frost819.newbv.biliapi.http.entity.video.TagDetail
 import dev.frost819.newbv.biliapi.http.entity.video.TagTopVideosResponse
 import dev.frost819.newbv.biliapi.http.entity.video.Timeline
 import dev.frost819.newbv.biliapi.http.entity.video.TimelineAppData
+import dev.frost819.newbv.biliapi.http.entity.video.VideoCardPublication
 import dev.frost819.newbv.biliapi.http.entity.video.VideoDetail
 import dev.frost819.newbv.biliapi.http.entity.video.VideoInfo
 import dev.frost819.newbv.biliapi.http.entity.video.VideoMoreInfo
@@ -317,6 +318,26 @@ object BiliHttpApi {
                 parameter("pn", pageNumber)
                 parameter("ps", pageSize)
             }.body()
+
+    /**
+     * 批量查询公开视频卡片的发布时间，无需登录。缺失或下架的稿件没有对应时间。
+     * @param aids 稿件 AV 号。
+     * @return AV 号到 Unix 秒的映射。接口错误沿用 [BiliResponse.getResponseData]。
+     * @see <a href="https://goooler.github.io/bilibili-API-collect/docs/article/card.html">卡片信息</a>
+     */
+    suspend fun getVideoCardPublishDates(aids: List<Long>): Map<Long, Long> {
+        if (aids.isEmpty()) return emptyMap()
+        val cards =
+            client
+                .get("/x/article/cards") {
+                    parameter("ids", aids.joinToString(",") { "av$it" })
+                }.body<BiliResponse<Map<String, VideoCardPublication?>>>()
+                .getResponseData()
+        return cards.values
+            .filterNotNull()
+            .filter { it.pubdate > 0 }
+            .associate { it.aid to it.pubdate }
+    }
 
     /**
      * 获取视频详细信息

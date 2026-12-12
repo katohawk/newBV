@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
@@ -54,6 +55,27 @@ class SmallVideoCardTest {
             }
         }
         composeRule.waitForIdle()
+    }
+
+    @Test
+    fun missing_upload_time_is_loaded_once_and_native_time_is_preserved() {
+        val requested = mutableListOf<Long>()
+        val lookup: suspend (Long) -> Long? = { aid ->
+            requested.add(aid)
+            System.currentTimeMillis() / 1000 - 3 * 3600
+        }
+        setContent {
+            CompositionLocalProvider(LocalVideoPublishDate provides lookup) {
+                Row {
+                    SmallVideoCard(Modifier.width(200.dp), fakeData.copy(avid = 7, pubTime = null), onClick = {})
+                    SmallVideoCard(Modifier.width(200.dp), fakeData.copy(pubTime = "2天前"), onClick = {})
+                    SmallVideoCard(Modifier.width(200.dp), fakeData.copy(avid = 0, pubTime = null), onClick = {})
+                }
+            }
+        }
+        composeRule.onNodeWithText("3小时前").assertIsDisplayed()
+        composeRule.onNodeWithText("2天前").assertIsDisplayed()
+        composeRule.runOnIdle { assertThat(requested).containsExactly(7L) }
     }
 
     @Test

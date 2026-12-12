@@ -13,6 +13,24 @@ class DateUtilTest {
     private val utc = TimeZone.getTimeZone("UTC")
 
     @Test
+    fun `recent uploads show elapsed minutes hours and days before falling back to the date`() {
+        val now = 1_686_787_200_000L
+        for ((age, expected) in listOf(
+            59L to "刚刚",
+            60L to "1分钟前",
+            3_600L to "1小时前",
+            86_399L to "23小时前",
+            86_400L to "1天前",
+            604_799L to "6天前",
+            604_800L to "6月8日",
+        )) {
+            val seconds = now / 1000 - age
+            assertThat(seconds.toSmartDate(utc, now)).isEqualTo(expected)
+            assertThat((seconds * 1000).toSmartDate(utc, now)).isEqualTo(expected)
+        }
+    }
+
+    @Test
     fun `toSmartDate returns null for zero timestamp`() {
         assertThat(0L.toSmartDate(utc)).isNull()
     }

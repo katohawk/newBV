@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.viewModels
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
@@ -14,8 +15,10 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dagger.hilt.android.AndroidEntryPoint
 import dev.frost819.newbv.BuildConfig
+import dev.frost819.newbv.app.ui.component.videocard.LocalVideoPublishDate
 import dev.frost819.newbv.app.ui.navigation.AppNavHost
 import dev.frost819.newbv.app.ui.navigation.HomeRoute
+import dev.frost819.newbv.app.viewmodel.common.VideoCardDatesViewModel
 import dev.frost819.newbv.core.interaction.InteractionTracker
 import dev.frost819.newbv.core.interaction.LocalInputMethod
 import dev.frost819.newbv.core.interaction.LocalInteractionTracker
@@ -39,6 +42,7 @@ import javax.inject.Inject
  */
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+    private val cardDates: VideoCardDatesViewModel by viewModels()
     private val logger = Loggers.get("MainActivity")
 
     @Inject
@@ -65,6 +69,7 @@ class MainActivity : ComponentActivity() {
                 CompositionLocalProvider(
                     LocalInteractionTracker provides interactionTracker,
                     LocalInputMethod provides inputMethod,
+                    LocalVideoPublishDate provides cardDates::publishedAt,
                 ) {
                     Surface(modifier = Modifier.fillMaxSize()) {
                         AppNavHost(startDestination = HomeRoute)

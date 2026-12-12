@@ -37,7 +37,7 @@ class SeasonEpisodeRowTest {
                     bvid = "",
                     cid = index * 10L,
                     title = "第${index}集",
-                    longTitle = "",
+                    longTitle = if (index == 1) "相遇" else "第2集",
                     cover = "",
                     duration = 600,
                     dimension = null,
@@ -62,6 +62,8 @@ class SeasonEpisodeRowTest {
             }
         }
 
+        composeRule.onNodeWithText("第1集 · 相遇").assertIsDisplayed()
+        composeRule.onNodeWithText("第2集").assertIsDisplayed()
         composeRule.onNodeWithText("上次播放到：第2集").performClick()
         composeRule.onNodeWithText("正在播放：第1集").assertIsDisplayed()
 

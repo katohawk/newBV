@@ -10,10 +10,12 @@ import dev.frost819.newbv.biliapi.repositories.PgcRepository
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.jupiter.api.AfterEach
@@ -124,16 +126,16 @@ class PgcViewModelTest {
     fun `switchType clears and loads new region`() =
         runTest(testDispatcher) {
             coEvery {
-                pgcRepository.getFeed(PgcType.Anime, any())
+                pgcRepository.getFeed(PgcType.Movie, any())
             } returns fakeFeedData(listOf(fakePgcItem(1)), hasNext = true, cursor = 1)
             coEvery {
-                pgcRepository.getFeed(PgcType.Movie, any())
+                pgcRepository.getFeed(PgcType.Tv, any())
             } returns fakeFeedData(listOf(fakePgcItem(100)), hasNext = false, cursor = 1)
             coEvery { pgcRepository.getCarousel(any()) } returns fakeCarouselData()
             viewModel = PgcViewModel(pgcRepository)
 
             advanceUntilIdle()
-            viewModel.switchType(PgcType.Movie)
+            viewModel.switchType(PgcType.Tv)
             advanceUntilIdle()
 
             assertThat(viewModel.uiState.value.items).hasSize(1)
@@ -142,6 +144,32 @@ class PgcViewModelTest {
                     .seasonId,
             ).isEqualTo(100)
             assertThat(viewModel.uiState.value.hasMore).isFalse()
+        }
+
+    @Test
+    fun `late movie feed and carousel cannot replace the selected tv category`() =
+        runTest(testDispatcher) {
+            val oldFeed = CompletableDeferred<PgcFeedData>()
+            val oldCarousel = CompletableDeferred<CarouselData>()
+            coEvery { pgcRepository.getFeed(PgcType.Movie, 0) } coAnswers { oldFeed.await() }
+            coEvery { pgcRepository.getCarousel(PgcType.Movie) } coAnswers { oldCarousel.await() }
+            coEvery { pgcRepository.getFeed(PgcType.Tv, 0) } returns fakeFeedData(listOf(fakePgcItem(2)), false, 42)
+            coEvery { pgcRepository.getCarousel(PgcType.Tv) } returns CarouselData(emptyList())
+
+            viewModel = PgcViewModel(pgcRepository)
+            runCurrent()
+            viewModel.switchType(PgcType.Tv)
+            runCurrent()
+            oldFeed.complete(fakeFeedData(listOf(fakePgcItem(1)), true, 1))
+            oldCarousel.complete(fakeCarouselData())
+            runCurrent()
+
+            with(viewModel.uiState.value) {
+                assertThat(type).isEqualTo(PgcType.Tv)
+                assertThat(items.map { it.seasonId }).containsExactly(2)
+                assertThat(hasMore).isFalse()
+                assertThat(carouselItems).isEmpty()
+            }
         }
 
     @Test
@@ -248,7 +276,7 @@ class PgcViewModelTest {
             viewModel = PgcViewModel(pgcRepository)
             advanceUntilIdle()
 
-            viewModel.switchType(PgcType.Anime)
+            viewModel.switchType(PgcType.Movie)
             advanceUntilIdle()
 
             coVerify(exactly = 1) { pgcRepository.getFeed(any(), any()) }

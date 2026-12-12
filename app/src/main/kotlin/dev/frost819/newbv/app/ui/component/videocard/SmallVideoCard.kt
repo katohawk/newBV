@@ -23,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,10 +53,14 @@ import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import dev.frost819.newbv.R
 import dev.frost819.newbv.app.ui.component.buttons.QuickEntryButton
+import dev.frost819.newbv.biliapi.http.util.toSmartDate
 import dev.frost819.newbv.core.focus.touchClickable
 import dev.frost819.newbv.core.interaction.InputMethod
 import dev.frost819.newbv.core.interaction.currentInputMethod
 import dev.frost819.newbv.data.quickentry.QuickEntry
+
+/** 页面中普通视频卡片共用的投稿时间查询入口。 */
+internal val LocalVideoPublishDate = staticCompositionLocalOf<(suspend (Long) -> Long?)?> { null }
 
 /**
  * 卡片快捷操作面板中的单个操作项。
@@ -287,11 +292,21 @@ fun SmallVideoCard(
             }
         }
 
+        val lookup = LocalVideoPublishDate.current
+        val hasArchiveId = data.avid > 0 && data.canLookupPublishDate && !data.isPgc
+        val pubTime =
+            if (hasArchiveId && data.pubTime.isNullOrBlank() && lookup != null) {
+                var publishedAt by remember(data.avid, lookup) { mutableStateOf<Long?>(null) }
+                LaunchedEffect(data.avid, lookup) { publishedAt = lookup(data.avid) }
+                publishedAt?.toSmartDate()
+            } else {
+                data.pubTime
+            }
         CardInfo(
             modifier = Modifier.fillMaxWidth(),
             title = data.title,
             upName = data.upName,
-            pubTime = data.pubTime,
+            pubTime = pubTime,
         )
 
         quickEntry?.let { entry -> QuickEntryButton(entry) }

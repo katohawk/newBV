@@ -255,7 +255,7 @@ private fun SeasonDetailContent(
             entries = dialogEpisodes,
             pageSize = SEASON_EPISODE_DIALOG_PAGE_SIZE,
             keyOf = { it.id },
-            titleOf = { it.title },
+            titleOf = { it.cardTitle },
             durationOf = { it.duration },
             playedOf = { episode ->
                 // 仅记录最近一次观看的分集进度，其余分集无单集进度
@@ -573,6 +573,18 @@ internal fun SeasonEpisodeRow(
     }
 }
 
+/** 详情页横排和网格共用分集文案，部分剧集只提供集号或单个标题。 */
+private val Episode.cardTitle: String
+    get() {
+        val number = title.trim()
+        val name = longTitle.trim()
+        return when {
+            name.isEmpty() || name == number -> number
+            number.isEmpty() -> name
+            else -> "$number · $name"
+        }
+    }
+
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun EpisodeCard(
@@ -646,7 +658,7 @@ private fun EpisodeCard(
         }
         Spacer(modifier = Modifier.height(4.dp))
         Text(
-            text = episode.title,
+            text = episode.cardTitle,
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 2,

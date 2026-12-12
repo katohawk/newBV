@@ -74,6 +74,15 @@ internal class BiliHttpApiTest {
     }
 
     @Test
+    fun `card publish dates are matched to video IDs and omit missing videos`() {
+        runBlocking {
+            val dates = BiliHttpApi.getVideoCardPublishDates(listOf(170001L, 455017605L, 9999999999999999L))
+            assertThat(dates).containsExactly(170001L, 1320850533L, 455017605L, 1584949634L)
+            assertThat(BiliHttpApi.getVideoCardPublishDates(emptyList())).isEmpty()
+        }
+    }
+
+    @Test
     fun `get video info`() {
         assertDoesNotThrow {
             runBlocking {

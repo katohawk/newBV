@@ -55,6 +55,7 @@ data class ToViewItem(
     // val uri: String,
     // val history: HistoryInfo,
     val videos: Int,
+    val pubdate: Long = 0,
     // @SerialName("author_name")
     // val authorName: String,
     // @SerialName("author_face")

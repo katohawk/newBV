@@ -49,6 +49,17 @@ import dev.frost819.newbv.core.focus.isDpadRight
 import dev.frost819.newbv.core.focus.isKeyDown
 import dev.frost819.newbv.data.datastore.LeftNaviItem
 
+/** 侧栏与启动页设置的展示顺序。枚举序号已用于持久化启动页。 */
+internal val leftNaviDisplayOrder =
+    listOf(
+        LeftNaviItem.Search,
+        LeftNaviItem.Home,
+        LeftNaviItem.Personal,
+        LeftNaviItem.PGC,
+        LeftNaviItem.UGC,
+        LeftNaviItem.Live,
+    )
+
 /**
  * 左侧导航栏。
  *
@@ -153,7 +164,7 @@ fun LeftNaviContent(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.Center,
         ) {
-            LeftNaviItem.entries.forEach { item ->
+            leftNaviDisplayOrder.forEach { item ->
                 var isFocused by remember { mutableStateOf(false) }
                 val indicatorColor by animateColorAsState(
                     targetValue =
@@ -185,7 +196,7 @@ fun LeftNaviContent(
                     icon = {
                         Icon(
                             imageVector = item.displayIcon,
-                            contentDescription = null,
+                            contentDescription = item.displayName,
                         )
                     },
                 )

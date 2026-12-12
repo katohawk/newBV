@@ -24,6 +24,7 @@ import dev.frost819.newbv.biliapi.http.util.toSmartDate
  * @property danmakuString 弹幕数显示字符串（已格式化）。
  * @property timeString 时长显示字符串（已格式化）。
  * @property pubTime 发布时间显示字符串。
+ * @property canLookupPublishDate 卡片 ID 指向普通视频时允许补查投稿时间。
  * @property progress 播放进度比例（0.0–1.0），null 表示不显示进度条。
  * @property seasonId 剧集推荐的季度 ID，用于没有具体分集 ID 时进入剧集详情。
  */
@@ -42,6 +43,7 @@ data class VideoCardData(
     val pubTime: String? = null,
     val progress: Float? = null,
     val seasonId: Int? = null,
+    val canLookupPublishDate: Boolean = true,
 ) {
     companion object {
         /** 把剧集推荐转换为封面卡片，优先使用横向分集封面。 */

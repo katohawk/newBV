@@ -7,9 +7,9 @@ import org.junit.jupiter.api.Test
 /** 验证首页左侧导航顺序。 */
 class LeftNaviDisplayOrderTest {
     @Test
-    fun `home appears before personal with other navigation items unchanged`() {
+    fun `film appears between personal and channels without changing saved startup pages`() {
         // Given / When
-        val items = LeftNaviItem.entries
+        val items = leftNaviDisplayOrder
 
         // Then
         assertThat(items)
@@ -17,9 +17,11 @@ class LeftNaviDisplayOrderTest {
                 LeftNaviItem.Search,
                 LeftNaviItem.Home,
                 LeftNaviItem.Personal,
-                LeftNaviItem.UGC,
                 LeftNaviItem.PGC,
+                LeftNaviItem.UGC,
                 LeftNaviItem.Live,
             ).inOrder()
+        assertThat(LeftNaviItem.fromOrdinal(3)).isEqualTo(LeftNaviItem.UGC)
+        assertThat(LeftNaviItem.fromOrdinal(4)).isEqualTo(LeftNaviItem.PGC)
     }
 }

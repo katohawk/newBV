@@ -41,9 +41,9 @@ import dev.frost819.newbv.app.ui.component.settings.SettingListItem
 import dev.frost819.newbv.app.ui.component.settings.SettingSwitchListItem
 import dev.frost819.newbv.app.ui.component.settings.displayName
 import dev.frost819.newbv.app.ui.screen.main.displayName
+import dev.frost819.newbv.app.ui.screen.main.leftNaviDisplayOrder
 import dev.frost819.newbv.app.ui.screen.settings.SettingsMenuNavItem
 import dev.frost819.newbv.data.datastore.HomeTopNavItem
-import dev.frost819.newbv.data.datastore.LeftNaviItem
 import dev.frost819.newbv.data.datastore.PersonalTopNavItem
 import dev.frost819.newbv.data.datastore.Prefs
 import dev.frost819.newbv.data.datastore.ThemeMode
@@ -169,7 +169,7 @@ fun UISetting(modifier: Modifier = Modifier) {
 
     if (showStartupPageDialog) {
         OptionDialog(
-            options = LeftNaviItem.entries.toTypedArray(),
+            options = leftNaviDisplayOrder.toTypedArray(),
             selectedOption = selectedLeftNavItem,
             onDismiss = { showStartupPageDialog = false },
             onSelect = {

@@ -696,10 +696,10 @@ ChooseUser (选择用户) ──选中──▶ InputPassword (输入密码)
 | 项 | 图标 | 功能 |
 |---|---|---|
 | 搜索 | `Icons.Default.Search` | 进入搜索页 |
-| 个人 | `Icons.Default.Person` | 稍后再看/历史/收藏/追番 |
 | 主页 | `Icons.Default.Home` | 动态/推荐/热门 |
-| 分区 | `Icons.Default.OndemandVideo` | UGC 分区 |
+| 个人 | `Icons.Default.Person` | 稍后再看/历史/收藏/追番 |
 | 影视 | `Icons.Default.Movie` | PGC 影视 |
+| 分区 | `Icons.Default.OndemandVideo` | UGC 分区 |
 | 直播 [新增] | `Icons.Default.LiveTv` | 直播首页 |
 
 > 注：原版为 5 项（无直播），new BV 新增直播项，共 **6 项**。
@@ -741,6 +741,8 @@ ChooseUser (选择用户) ──选中──▶ InputPassword (输入密码)
 **可配置项**：
 - Tab 顺序可调整
 - 首个 Tab 可设置（`firstHomeTopNavItem`）
+
+普通视频卡片在 UP 主旁显示投稿时间。一周内显示相对时间，更早显示日期。列表缺少投稿时间时按稿件 ID 批量补查，失败时卡片仍可浏览。
 
 #### 3.4.2 推荐页
 
@@ -819,12 +821,14 @@ ChooseUser (选择用户) ──选中──▶ InputPassword (输入密码)
 
 | 分类 | 说明 |
 |---|---|
-| 番剧 | Anime |
-| 国创 | GuoChuang |
 | 电影 | Movie |
-| 纪录片 | Documentary |
 | 电视剧 | TV |
+| 番剧 | Anime |
+| 纪录片 | Documentary |
 | 综艺 | Variety |
+| 国创 | GuoChuang |
+
+遥控器在卡片行末按右键切到下一分类，国创之后回到电影。行首按左键切到上一分类，电影行首返回侧栏。
 
 #### 3.6.2 PGC 首页布局
 
@@ -940,7 +944,7 @@ LazyColumn
 │   ├─ 播放按钮 (续播或播放首集)
 │   └─ 追番/取消追番
 ├─ SeasonEpisodeRow (正片列表，横向滚动)
-│   └─ 每集显示封面缩略 + 进度条叠加
+│   └─ 每集在封面下显示集数和单集标题，缺少单集标题时只显示集数
 │   └─ 集数多时打开分 Tab 网格弹窗
 ├─ SectionEpisodes (PV/SP 等附加分集)
 └─ CommentsPreview [新增]

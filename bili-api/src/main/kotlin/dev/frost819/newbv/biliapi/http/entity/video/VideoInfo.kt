@@ -330,3 +330,10 @@ data class HonorReplyItem(
     @SerialName("weekly_recommend_num")
     val weeklyRecommendNum: Int,
 )
+
+/** 批量稿件卡片中的视频 ID 和公开发布时间（Unix 秒）。 */
+@Serializable
+internal data class VideoCardPublication(
+    val aid: Long,
+    val pubdate: Long = 0,
+)

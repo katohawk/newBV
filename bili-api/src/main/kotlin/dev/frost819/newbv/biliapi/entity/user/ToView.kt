@@ -50,6 +50,7 @@ data class ToViewItem(
     val duration: Int,
     val progress: Int,
     val type: ToViewItemType,
+    val pubdate: Long = 0,
 ) {
     companion object {
         fun fromToViewItem(item: dev.frost819.newbv.biliapi.http.entity.toview.ToViewItem) =
@@ -67,6 +68,7 @@ data class ToViewItem(
                 duration = item.duration,
                 progress = item.progress,
                 type = ToViewItemType.Archive,
+                pubdate = item.pubdate,
                 // type = when (item.history.business) {
                 //     "archive" -> HistoryItemType.Archive
                 //     "pgc" -> HistoryItemType.Pgc
