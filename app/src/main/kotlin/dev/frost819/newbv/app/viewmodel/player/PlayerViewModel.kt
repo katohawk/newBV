@@ -400,8 +400,9 @@ class PlayerViewModel
         /**
          * 加载视频详情（相关视频、历史进度等）。
          *
-         * 视频列表由详情页在导航前通过 [VideoInfoRepository] 填充。
-         * 若播放器直接打开（无详情页上下文），列表为空，仅加载详情用于相关视频和历史。
+         * 视频列表优先使用详情页在导航前通过 [VideoInfoRepository] 填充的数据；
+         * 若播放器直接打开（无详情页上下文）则由 [ensureVideoList] 以详情兜底填充，
+         * 保证播放器内选集列表可用。
          *
          * 分 P 目标解析（与原版 BV 直进逻辑一致）：
          * - 进入时已指定分 P（cid != 0）→ 严格保留，避免把其它分 P 的进度套到所选分 P；
@@ -478,7 +479,8 @@ class PlayerViewModel
                         VideoListItem(
                             aid = aid,
                             cid = targetCid,
-                            title = detail?.title ?: state.title,
+                            title = detail?.title?.takeIf { it.isNotBlank() } ?: state.title,
+                            ugcPages = detail?.pages?.takeIf { it.size > 1 },
                             epid = state.epid,
                             seasonId = state.seasonId.takeIf { it > 0 },
                         ),

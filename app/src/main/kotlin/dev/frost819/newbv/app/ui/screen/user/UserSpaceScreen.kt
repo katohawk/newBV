@@ -187,6 +187,7 @@ private fun UserSpaceScreen(
                 isError = state.error,
                 hasMore = state.hasMore,
                 itemsIsEmpty = state.videos.isEmpty(),
+                onRetry = { viewModel.loadVideos(mid) },
             )
         }
     }
