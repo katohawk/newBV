@@ -271,7 +271,7 @@ class RelatedVideosNavigationTest {
         focusedCard(2).assertIsFocused()
         press(Key.DirectionUp)
         composeRule.onNodeWithTag("related_videos").assertDoesNotExist()
-        composeRule.onNodeWithContentDescription("播放/暂停").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("打开设置").assertDoesNotExist()
         composeRule.onNodeWithTag("player_root").assertIsFocused()
         press(Key.DirectionUp)
         focusedCard(2).assertIsFocused()
@@ -291,7 +291,7 @@ class RelatedVideosNavigationTest {
         composeRule.onNodeWithText("返回").assertIsFocused()
         press(Key.DirectionUp)
         composeRule.onNodeWithTag("related_videos").assertDoesNotExist()
-        composeRule.onNodeWithContentDescription("播放/暂停").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("打开设置").assertDoesNotExist()
         press(Key.DirectionUp)
         composeRule.runOnIdle { state.value = state.value.copy(relatedVideos = videos(1)) }
         focusedCard(1).assertIsFocused()
@@ -370,7 +370,7 @@ class RelatedVideosNavigationTest {
             composeRule.onNodeWithTag("related_videos").assertDoesNotExist()
             press(key)
             composeRule.onNodeWithText("画质").assertDoesNotExist()
-            composeRule.onNodeWithContentDescription("播放/暂停").assertDoesNotExist()
+            composeRule.onNodeWithContentDescription("打开设置").assertDoesNotExist()
             composeRule.onNodeWithTag("player_root").assertIsFocused()
         }
         composeRule.runOnIdle {
@@ -417,7 +417,7 @@ class RelatedVideosNavigationTest {
         composeRule.mainClock.autoAdvance = false
         composeRule.onNodeWithContentDescription("评论").performClick()
         composeRule.mainClock.advanceTimeByFrame()
-        composeRule.onNodeWithContentDescription("播放/暂停").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("打开设置").assertDoesNotExist()
         composeRule.onNodeWithText("02:00 / 10:00").assertDoesNotExist()
 
         composeRule.runOnIdle { state.value = state.value.copy(commentsVisible = false) }

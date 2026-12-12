@@ -359,14 +359,7 @@ fun ControllerVideoInfoBottom(
                     if (hasMultiEpisodes) {
                         add(ControllerIcon(R.drawable.episodes_24px, "选集", onShowEpisodes))
                     }
-                    add(
-                        ControllerIcon(
-                            if (danmakuEnabled) R.drawable.danmaku_on_24px else R.drawable.danmaku_off_24px,
-                            "弹幕开关",
-                            onDanmakuSwitchChange,
-                        ),
-                    )
-                    add(ControllerIcon(R.drawable.settings_24px, "打开设置", onShowSettings))
+                    add(ControllerIcon(R.drawable.related_videos_24px, "相关视频", onShowRelatedVideos))
                     add(
                         ControllerIcon(
                             icon = R.drawable.interaction_24px,
@@ -374,7 +367,18 @@ fun ControllerVideoInfoBottom(
                             action = onShowInteraction,
                         ),
                     )
-                    add(ControllerIcon(R.drawable.related_videos_24px, "相关视频", onShowRelatedVideos))
+                    add(ControllerIcon(R.drawable.settings_24px, "打开设置", onShowSettings))
+                    if (!isPgc) {
+                        add(ControllerIcon(R.drawable.info_24px, "视频信息", onGoToVideoInfo))
+                        add(ControllerIcon(R.drawable.contact_page_24px, "up主页", onGoToUpPage))
+                    }
+                    add(
+                        ControllerIcon(
+                            if (danmakuEnabled) R.drawable.danmaku_on_24px else R.drawable.danmaku_off_24px,
+                            "弹幕开关",
+                            onDanmakuSwitchChange,
+                        ),
+                    )
                     add(
                         ControllerIcon(
                             if (isLooping) R.drawable.repeat_one_on_24px else R.drawable.repeat_one_24px,
@@ -382,11 +386,6 @@ fun ControllerVideoInfoBottom(
                             onToggleLoop,
                         ),
                     )
-                    if (!isPgc) {
-                        add(ControllerIcon(R.drawable.info_24px, "视频信息", onGoToVideoInfo))
-                        add(ControllerIcon(R.drawable.contact_page_24px, "up主页", onGoToUpPage))
-                    }
-                    add(ControllerIcon(R.drawable.play_pause_24px, "播放/暂停", onPlayPause))
                 }
             }
 

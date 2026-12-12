@@ -218,7 +218,7 @@ class PlayerGestureInteractionTest {
     @Test
     fun controllerButtonRow_isClickable() {
         val recorder = Recorder()
-        var playPauseClicks = 0
+        var commentClicks = 0
         composeRule.setContent {
             TvMaterialTheme {
                 Box(
@@ -245,7 +245,7 @@ class PlayerGestureInteractionTest {
                         onDirectionRight = {},
                         onSeekGoTime = {},
                         onSeekToPosition = {},
-                        onPlayPause = { playPauseClicks++ },
+                        onPlayPause = {},
                         onDanmakuSwitchChange = {},
                         onShowSettings = {},
                         onShowRelatedVideos = {},
@@ -253,7 +253,7 @@ class PlayerGestureInteractionTest {
                         onToggleLoop = {},
                         onGoToUpPage = {},
                         onShowInteraction = {},
-                        onShowComments = {},
+                        onShowComments = { commentClicks++ },
                     )
                 }
             }
@@ -261,13 +261,13 @@ class PlayerGestureInteractionTest {
         composeRule.waitForIdle()
 
         // 带轻微抖动更接近真实触屏
-        composeRule.onNodeWithContentDescription("播放/暂停").performTouchInput {
+        composeRule.onNodeWithContentDescription("评论").performTouchInput {
             down(center)
             moveBy(Offset(2f, 1f))
             up()
         }
 
-        assertThat(playPauseClicks).isEqualTo(1)
+        assertThat(commentClicks).isEqualTo(1)
         assertThat(recorder.singleTaps).isEqualTo(0)
     }
 

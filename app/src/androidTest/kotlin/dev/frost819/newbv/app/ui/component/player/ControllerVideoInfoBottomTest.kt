@@ -62,17 +62,20 @@ class ControllerVideoInfoBottomTest {
         composeRule.waitForIdle()
     }
 
+    private fun assertButtonOrder(vararg labels: String) {
+        val positions =
+            labels.map { label ->
+                val icon = composeRule.onNodeWithContentDescription(label)
+                icon.fetchSemanticsNode().boundsInRoot.left
+            }
+        assertThat(positions).isInStrictOrder()
+        composeRule.onNodeWithContentDescription("播放/暂停").assertDoesNotExist()
+    }
+
     @Test
-    fun comments_precedes_episode_selector_and_danmaku() {
+    fun multi_episode_buttons_prioritize_comments_episodes_and_related_videos() {
         setContent(isPgc = true, hasMultiEpisodes = true)
-
-        fun left(label: String): Float {
-            val icon = composeRule.onNodeWithContentDescription(label)
-            return icon.fetchSemanticsNode().boundsInRoot.left
-        }
-
-        assertThat(left("评论")).isLessThan(left("选集"))
-        assertThat(left("选集")).isLessThan(left("弹幕开关"))
+        assertButtonOrder("评论", "选集", "相关视频", "交互", "打开设置", "弹幕开关", "循环播放")
     }
 
     @Test
@@ -85,19 +88,17 @@ class ControllerVideoInfoBottomTest {
     }
 
     @Test
-    fun non_pgc_shows_video_info_up_and_related_buttons() {
+    fun single_video_buttons_prioritize_comments_and_related_videos() {
         setContent(isPgc = false)
 
-        composeRule.onNodeWithContentDescription("视频信息").assertExists()
-        composeRule.onNodeWithContentDescription("up主页").assertExists()
-        composeRule.onNodeWithContentDescription("相关视频").assertExists()
+        composeRule.onNodeWithContentDescription("选集").assertDoesNotExist()
+        assertButtonOrder("评论", "相关视频", "交互", "打开设置", "视频信息", "up主页", "弹幕开关", "循环播放")
     }
 
     @Test
-    fun pgc_still_shows_play_danmaku_and_settings_buttons() {
+    fun pgc_still_shows_danmaku_and_settings_buttons() {
         setContent(isPgc = true)
 
-        composeRule.onNodeWithContentDescription("播放/暂停").assertExists()
         composeRule.onNodeWithContentDescription("弹幕开关").assertExists()
         composeRule.onNodeWithContentDescription("打开设置").assertExists()
     }
