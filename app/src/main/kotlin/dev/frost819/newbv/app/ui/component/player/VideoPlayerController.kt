@@ -310,6 +310,12 @@ fun VideoPlayerController(
         isSeeking = false
     }
 
+    fun openComments() {
+        finishPendingSeek()
+        closeAllControllers()
+        onShowComments()
+    }
+
     fun openRelatedVideos() {
         finishPendingSeek()
         closeAllControllers()
@@ -360,7 +366,10 @@ fun VideoPlayerController(
             PlayerCustomShortcutAction.PlayNext -> onPlayNext()
             PlayerCustomShortcutAction.OpenVideoDetail -> onGoToVideoDetail()
             PlayerCustomShortcutAction.OpenUpPage -> onGoToUpPage()
-            PlayerCustomShortcutAction.OpenComments -> onShowComments()
+            PlayerCustomShortcutAction.OpenComments -> {
+                openComments()
+                return
+            }
             PlayerCustomShortcutAction.OpenInteraction -> onShowInteraction()
             PlayerCustomShortcutAction.ToggleLoop -> {
                 status = if (!isLooping) "开" else "关"
@@ -664,7 +673,7 @@ fun VideoPlayerController(
             }
 
             // 常显进度条（独立子组合内读取 seekerState，避免顶层每 100ms 重组）
-            if (showPersistentSeek && !showInfoSeekController) {
+            if (showPersistentSeek && !showInfoSeekController && !uiState.commentsVisible) {
                 PersistentProgressSeek(
                     seekerState = seekerState,
                     modifier = Modifier.align(Alignment.BottomCenter),
@@ -727,40 +736,42 @@ fun VideoPlayerController(
             }
 
             // 信息栏 + 进度条 + 按钮（传入 State 隔离重组，隐藏时零读取）
-            ControllerVideoInfo(
-                show = showInfoSeekController,
-                isSeeking = isSeeking,
-                goTime = goTime,
-                seekerState = seekerState,
-                title = uiState.title,
-                clock = uiState.clock,
-                onlineWatching = uiState.onlineWatching,
-                videoShot = uiState.videoShot,
-                videoShotCache = videoShotCache,
-                isPgc = isPgc,
-                hasMultiEpisodes = hasMultiEpisodes,
-                preferButtonsFocus = preferButtonsFocus,
-                danmakuEnabled = uiState.danmakuState.enabledTypes.isNotEmpty(),
-                isLooping = isLooping,
-                onDismiss = ::hideController,
-                onSeekKeyDown = ::onSeekKeyDown,
-                onSeekGoTime = ::onSeekGoTime,
-                onSeekToPosition = ::onSeekToPosition,
-                onPlayPause = { onPlay() },
-                onDanmakuSwitchChange = { onToggleDanmaku() },
-                onShowSettings = {
-                    hideController()
-                    showMenuController = true
-                },
-                onShowEpisodes = ::openEpisodesList,
-                onShowRelatedVideos = ::openRelatedVideos,
-                onDownFromButtons = ::openRelatedVideos,
-                onGoToVideoInfo = onGoToVideoDetail,
-                onToggleLoop = { onToggleLoop() },
-                onGoToUpPage = onGoToUpPage,
-                onShowInteraction = onShowInteraction,
-                onShowComments = onShowComments,
-            )
+            if (!uiState.commentsVisible) {
+                ControllerVideoInfo(
+                    show = showInfoSeekController,
+                    isSeeking = isSeeking,
+                    goTime = goTime,
+                    seekerState = seekerState,
+                    title = uiState.title,
+                    clock = uiState.clock,
+                    onlineWatching = uiState.onlineWatching,
+                    videoShot = uiState.videoShot,
+                    videoShotCache = videoShotCache,
+                    isPgc = isPgc,
+                    hasMultiEpisodes = hasMultiEpisodes,
+                    preferButtonsFocus = preferButtonsFocus,
+                    danmakuEnabled = uiState.danmakuState.enabledTypes.isNotEmpty(),
+                    isLooping = isLooping,
+                    onDismiss = ::hideController,
+                    onSeekKeyDown = ::onSeekKeyDown,
+                    onSeekGoTime = ::onSeekGoTime,
+                    onSeekToPosition = ::onSeekToPosition,
+                    onPlayPause = { onPlay() },
+                    onDanmakuSwitchChange = { onToggleDanmaku() },
+                    onShowSettings = {
+                        hideController()
+                        showMenuController = true
+                    },
+                    onShowEpisodes = ::openEpisodesList,
+                    onShowRelatedVideos = ::openRelatedVideos,
+                    onDownFromButtons = ::openRelatedVideos,
+                    onGoToVideoInfo = onGoToVideoDetail,
+                    onToggleLoop = { onToggleLoop() },
+                    onGoToUpPage = onGoToUpPage,
+                    onShowInteraction = onShowInteraction,
+                    onShowComments = ::openComments,
+                )
+            }
 
             // 分集列表
             // 切换视频后保持列表展开，方便连续选集；按返回键或右键收起

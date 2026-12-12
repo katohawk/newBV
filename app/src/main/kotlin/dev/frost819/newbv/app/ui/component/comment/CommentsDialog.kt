@@ -187,6 +187,7 @@ private fun buildCommentRows(commentList: CommentListState): List<CommentRow> =
  * @param aid 视频 AV 号
  * @param mode 弹窗展示模式
  * @param viewModel 评论状态 ViewModel
+ * @param panelModifier 评论面板的布局与动画修饰符
  * @param onDismiss 关闭回调
  * @param onShortcutAction 弹窗内自定义快捷键动作回调，返回 true 表示已处理；
  *   为 null 时（如详情页）不拦截任何按键。Dialog 是独立窗口，按键不会回到播放器根节点，
@@ -198,6 +199,7 @@ fun CommentsDialog(
     mode: CommentDialogMode,
     viewModel: CommentViewModel,
     onDismiss: () -> Unit,
+    panelModifier: Modifier = Modifier,
     onShortcutAction: ((PlayerCustomShortcutAction) -> Boolean)? = null,
 ) {
     val state by viewModel.uiState.collectAsState()
@@ -227,6 +229,7 @@ fun CommentsDialog(
             DisposableEffect(view) {
                 val window = (view.parent as? DialogWindowProvider)?.window
                 window?.let {
+                    it.setWindowAnimations(0)
                     it.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
                     WindowInsetsControllerCompat(it, it.decorView).hide(WindowInsetsCompat.Type.systemBars())
                 }
@@ -262,6 +265,7 @@ fun CommentsDialog(
                         .align(Alignment.CenterEnd)
                         .fillMaxHeight()
                         .then(panelWidth)
+                        .then(panelModifier)
                         .focusRequester(focusRequester),
                 shape = RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp),
                 colors =

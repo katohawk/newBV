@@ -2,6 +2,8 @@ package dev.frost819.newbv.app.ui.screen.player
 
 import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -21,11 +23,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -335,7 +340,26 @@ fun VideoPlayerScreen(
         )
     BackHandler { handleBack() }
 
-    PlayerCommentsViewport(uiState.commentsVisible) { danmakuModifier ->
+    PlayerCommentsViewport(
+        commentsVisible = uiState.commentsVisible,
+        comments = { panelModifier ->
+            CommentsDialog(
+                aid = uiState.aid,
+                mode = CommentDialogMode.Player,
+                viewModel = commentViewModel,
+                panelModifier = panelModifier,
+                onDismiss = { playerViewModel.setCommentsVisible(false) },
+                onShortcutAction = { action ->
+                    if (action == PlayerCustomShortcutAction.OpenComments) {
+                        playerViewModel.setCommentsVisible(false)
+                        true
+                    } else {
+                        false
+                    }
+                },
+            )
+        },
+    ) { danmakuModifier ->
         VideoPlayerController(
             modifier = Modifier.fillMaxSize(),
             isPgc = uiState.isPgc,
@@ -498,38 +522,27 @@ fun VideoPlayerScreen(
             },
         )
     }
-
-    if (uiState.commentsVisible) {
-        CommentsDialog(
-            aid = uiState.aid,
-            mode = CommentDialogMode.Player,
-            viewModel = commentViewModel,
-            onDismiss = { playerViewModel.setCommentsVisible(false) },
-            onShortcutAction = { action ->
-                if (action == PlayerCustomShortcutAction.OpenComments) {
-                    playerViewModel.setCommentsVisible(false)
-                    true
-                } else {
-                    false
-                }
-            },
-        )
-    }
 }
 
 /** 为右侧评论留出空间，同时等比调整视频画布、字幕、弹幕和控制器的布局尺寸。 */
 @Composable
 internal fun PlayerCommentsViewport(
     commentsVisible: Boolean,
+    comments: @Composable (panelModifier: Modifier) -> Unit,
     content: @Composable (danmakuModifier: Modifier) -> Unit,
 ) {
-    val scale = if (commentsVisible) 1f - PLAYER_COMMENTS_WIDTH_FRACTION else 1f
+    val progress by animateFloatAsState(
+        targetValue = if (commentsVisible) 1f else 0f,
+        animationSpec = tween(durationMillis = 280),
+        label = "PlayerComments",
+    )
+    val scale = 1f - PLAYER_COMMENTS_WIDTH_FRACTION * progress
     val density = LocalDensity.current
     BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.CenterStart) {
         // 原生弹幕引擎用物理像素排版，保留全屏画布再缩放，避免字号与轨道数量在开关时突变。
         val canvasSize = Constraints.fixed(constraints.maxWidth, constraints.maxHeight)
         val danmakuModifier =
-            if (commentsVisible) {
+            if (scale < 1f) {
                 Modifier.layout { measurable, viewport ->
                     val canvas = measurable.measure(canvasSize)
                     layout(viewport.maxWidth, viewport.maxHeight) {
@@ -548,6 +561,14 @@ internal fun PlayerCommentsViewport(
             CompositionLocalProvider(LocalDensity provides Density(density.density * scale, density.fontScale)) {
                 content(danmakuModifier)
             }
+        }
+        if (commentsVisible || progress > 0f) {
+            val direction = if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1f else -1f
+            comments(
+                Modifier.graphicsLayer {
+                    translationX = direction * size.width * (1f - progress)
+                },
+            )
         }
     }
 }

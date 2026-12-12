@@ -105,7 +105,7 @@ class RelatedVideosNavigationTest {
                     onGoToUpPage = {},
                     onGoToVideoDetail = {},
                     onShowInteraction = {},
-                    onShowComments = {},
+                    onShowComments = { state.value = state.value.copy(commentsVisible = true) },
                     onMediaProfileSettingChange = {},
                     onAspectRatioChange = {},
                     onPlaySpeedChange = {},
@@ -147,10 +147,10 @@ class RelatedVideosNavigationTest {
     }
 
     private fun openButtons() {
-        // 下键呼出底栏时焦点直接落到首个高频操作按钮（单集为弹幕开关）
+        // 下键呼出底栏时直接落焦首个评论按钮。
         press(Key.DirectionDown)
         composeRule.onNodeWithTag("related_videos").assertDoesNotExist()
-        composeRule.onNodeWithContentDescription("弹幕开关").assertIsFocused()
+        composeRule.onNodeWithContentDescription("评论").assertIsFocused()
     }
 
     private fun focusedCard(aid: Long) =
@@ -408,6 +408,23 @@ class RelatedVideosNavigationTest {
             assertThat(selectedParts).containsExactly(102L)
             assertThat(exits).isEqualTo(0)
         }
+    }
+
+    @Test
+    fun opening_comments_hides_controls_immediately_and_back_keeps_them_hidden() {
+        content()
+        openButtons()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.onNodeWithContentDescription("评论").performClick()
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.onNodeWithContentDescription("播放/暂停").assertDoesNotExist()
+        composeRule.onNodeWithText("02:00 / 10:00").assertDoesNotExist()
+
+        composeRule.runOnIdle { state.value = state.value.copy(commentsVisible = false) }
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.onNodeWithContentDescription("评论").assertDoesNotExist()
+        composeRule.mainClock.autoAdvance = true
+        openButtons()
     }
 
     @Test
