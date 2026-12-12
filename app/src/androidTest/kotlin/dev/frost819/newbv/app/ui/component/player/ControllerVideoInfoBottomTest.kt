@@ -88,11 +88,17 @@ class ControllerVideoInfoBottomTest {
     }
 
     @Test
-    fun single_video_buttons_prioritize_comments_and_related_videos() {
+    fun single_video_buttons_prioritize_comments_and_up_page() {
         setContent(isPgc = false)
 
         composeRule.onNodeWithContentDescription("选集").assertDoesNotExist()
-        assertButtonOrder("评论", "相关视频", "交互", "打开设置", "视频信息", "up主页", "弹幕开关", "循环播放")
+        assertButtonOrder("评论", "up主页", "相关视频", "交互", "打开设置", "视频信息", "弹幕开关", "循环播放")
+    }
+
+    @Test
+    fun multi_part_video_keeps_up_page_before_episode_selector() {
+        setContent(isPgc = false, hasMultiEpisodes = true)
+        assertButtonOrder("评论", "up主页", "选集", "相关视频", "交互", "打开设置", "视频信息", "弹幕开关", "循环播放")
     }
 
     @Test

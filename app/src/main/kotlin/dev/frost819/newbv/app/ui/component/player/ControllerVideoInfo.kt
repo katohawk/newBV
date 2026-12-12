@@ -356,6 +356,9 @@ fun ControllerVideoInfoBottom(
             remember(isPgc, hasMultiEpisodes, danmakuEnabled, isLooping) {
                 buildList {
                     add(ControllerIcon(R.drawable.comment, "评论", onShowComments))
+                    if (!isPgc) {
+                        add(ControllerIcon(R.drawable.contact_page_24px, "up主页", onGoToUpPage))
+                    }
                     if (hasMultiEpisodes) {
                         add(ControllerIcon(R.drawable.episodes_24px, "选集", onShowEpisodes))
                     }
@@ -370,7 +373,6 @@ fun ControllerVideoInfoBottom(
                     add(ControllerIcon(R.drawable.settings_24px, "打开设置", onShowSettings))
                     if (!isPgc) {
                         add(ControllerIcon(R.drawable.info_24px, "视频信息", onGoToVideoInfo))
-                        add(ControllerIcon(R.drawable.contact_page_24px, "up主页", onGoToUpPage))
                     }
                     add(
                         ControllerIcon(
