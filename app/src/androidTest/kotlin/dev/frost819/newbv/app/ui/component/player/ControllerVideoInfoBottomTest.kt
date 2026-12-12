@@ -6,6 +6,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.google.common.truth.Truth.assertThat
 import dev.frost819.newbv.app.ui.state.player.SeekerState
 import dev.frost819.newbv.app.util.VideoShotImageCache
 import org.junit.Rule
@@ -24,17 +25,21 @@ class ControllerVideoInfoBottomTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    private fun setContent(isPgc: Boolean) {
+    private fun setContent(
+        isPgc: Boolean,
+        hasMultiEpisodes: Boolean = false,
+    ) {
         composeRule.setContent {
             TvMaterialTheme {
                 Box(modifier = Modifier.fillMaxSize()) {
                     ControllerVideoInfoBottom(
                         isSeeking = false,
                         goTime = 0L,
-                        seekerState = SeekerState(totalDuration = 600_000L, currentTime = 120_000L),
+                        seekerStateProvider = { SeekerState(totalDuration = 600_000L, currentTime = 120_000L) },
                         videoShot = null,
                         videoShotCache = VideoShotImageCache(),
                         isPgc = isPgc,
+                        hasMultiEpisodes = hasMultiEpisodes,
                         danmakuEnabled = true,
                         isLooping = false,
                         onDismiss = {},
@@ -55,6 +60,19 @@ class ControllerVideoInfoBottomTest {
             }
         }
         composeRule.waitForIdle()
+    }
+
+    @Test
+    fun comments_precedes_episode_selector_and_danmaku() {
+        setContent(isPgc = true, hasMultiEpisodes = true)
+
+        fun left(label: String): Float {
+            val icon = composeRule.onNodeWithContentDescription(label)
+            return icon.fetchSemanticsNode().boundsInRoot.left
+        }
+
+        assertThat(left("评论")).isLessThan(left("选集"))
+        assertThat(left("选集")).isLessThan(left("弹幕开关"))
     }
 
     @Test

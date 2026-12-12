@@ -1,5 +1,6 @@
 package dev.frost819.newbv.app.ui.component.comment
 
+import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
@@ -27,6 +28,7 @@ import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material.icons.rounded.ThumbUp
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -48,6 +50,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -55,6 +58,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.tv.material3.Border
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Icon
@@ -87,6 +93,9 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 
 /** 楼中楼回复相对根评论的左侧缩进。 */
 private val REPLY_INDENT = 40.dp
+
+/** 播放器评论面板占整个播放窗口的宽度比例。 */
+internal const val PLAYER_COMMENTS_WIDTH_FRACTION = 0.4f
 
 /** 评论弹窗展示模式。 */
 enum class CommentDialogMode {
@@ -208,10 +217,22 @@ fun CommentsDialog(
         }
     }
 
+    val inPlayer = mode == CommentDialogMode.Player
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = !inPlayer),
     ) {
+        if (inPlayer) {
+            val view = LocalView.current
+            DisposableEffect(view) {
+                val window = (view.parent as? DialogWindowProvider)?.window
+                window?.let {
+                    it.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+                    WindowInsetsControllerCompat(it, it.decorView).hide(WindowInsetsCompat.Type.systemBars())
+                }
+                onDispose { }
+            }
+        }
         BackHandler(onBack = onDismiss)
 
         val focusRequester = remember { FocusRequester() }
@@ -224,7 +245,7 @@ fun CommentsDialog(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.62f))
+                    .background(if (inPlayer) Color.Transparent else Color.Black.copy(alpha = 0.62f))
                     .then(
                         if (onShortcutAction != null) {
                             Modifier.playerCustomShortcutKeyInterceptor(onShortcutAction)
@@ -233,12 +254,14 @@ fun CommentsDialog(
                         },
                     ),
         ) {
+            val panelWidth =
+                if (inPlayer) Modifier.fillMaxWidth(PLAYER_COMMENTS_WIDTH_FRACTION) else Modifier.width(680.dp)
             Surface(
                 modifier =
                     Modifier
                         .align(Alignment.CenterEnd)
                         .fillMaxHeight()
-                        .width(if (mode == CommentDialogMode.Player) 520.dp else 680.dp)
+                        .then(panelWidth)
                         .focusRequester(focusRequester),
                 shape = RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp),
                 colors =

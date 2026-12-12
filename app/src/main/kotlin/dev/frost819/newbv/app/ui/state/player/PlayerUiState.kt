@@ -54,6 +54,8 @@ data class PlayerUiState(
     val playSpeed: Float = 1f,
     val aspectRatio: VideoAspectRatio = VideoAspectRatio.Default,
     val isLooping: Boolean = false,
+    /** 阅读评论时保持当前视频，播完等待用户手动操作。 */
+    val commentsVisible: Boolean = false,
     // 弹幕
     val danmakuState: DanmakuState = DanmakuState(),
     val danmakuMask: DanmakuMask? = null,

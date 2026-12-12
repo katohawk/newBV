@@ -270,8 +270,9 @@ class PlayerViewModel
 
                 override fun onPause() {
                     logger.info { "onPause" }
-                    // 出错后 ExoPlayer 会紧跟着回调 isPlaying=false，不能把错误态覆盖成暂停态
-                    if (_uiState.value.playerState is PlayerState.Error) return
+                    // ExoPlayer 的 isPlaying=false 也会跟在错误和结束回调之后。
+                    val state = _uiState.value.playerState
+                    if (state is PlayerState.Error || state == PlayerState.Ended) return
                     _uiState.update { it.copy(playerState = PlayerState.Paused) }
                 }
 
@@ -286,7 +287,9 @@ class PlayerViewModel
                     stopDebugInfoUpdater()
                     _uiState.update { it.copy(playerState = PlayerState.Ended) }
                     saveLocalProgress()
-                    viewModelScope.launch { _uiEffect.emit(PlayerUiEffect.PlayEnded) }
+                    if (!_uiState.value.commentsVisible) {
+                        viewModelScope.launch { _uiEffect.emit(PlayerUiEffect.PlayEnded) }
+                    }
                 }
 
                 override fun onSeekBack(seekBackIncrementMs: Long) {}
@@ -384,7 +387,7 @@ class PlayerViewModel
                 return
             }
 
-            if (!hasSkippedOutro && skip.containsOutro(positionMs, durationMs)) {
+            if (!_uiState.value.commentsVisible && !hasSkippedOutro && skip.containsOutro(positionMs, durationMs)) {
                 hasSkippedOutro = true
                 val next = findNextPlayTarget()
                 if (next != null) {
@@ -401,7 +404,7 @@ class PlayerViewModel
          * 加载视频详情（相关视频、历史进度等）。
          *
          * 视频列表优先使用详情页在导航前通过 [VideoInfoRepository] 填充的数据；
-         * 若播放器直接打开（无详情页上下文）则由 [ensureVideoList] 以详情兜底填充，
+         * 若播放器直接打开（无详情页上下文）则以本次详情兜底填充，
          * 保证播放器内选集列表可用。
          *
          * 分 P 目标解析（与原版 BV 直进逻辑一致）：
@@ -614,6 +617,7 @@ class PlayerViewModel
             if (player.isPlaying) {
                 player.pause()
             } else {
+                if (_uiState.value.playerState == PlayerState.Ended) backToStart()
                 player.start()
             }
         }
@@ -873,6 +877,15 @@ class PlayerViewModel
                 }
         }
 
+        /** 开关播放器评论。打开时取消已开始的连播倒计时及异步选集查询，关闭后由用户控制播放。 */
+        fun setCommentsVisible(visible: Boolean) {
+            _uiState.update { it.copy(commentsVisible = visible) }
+            if (visible) {
+                navigationPagesJob?.cancel()
+                cancelPlayNext()
+            }
+        }
+
         /** 取消自动播放下一集。 */
         fun cancelPlayNext() {
             playNextCountdownJob?.cancel()
@@ -885,6 +898,7 @@ class PlayerViewModel
          * 循环模式回到开头，否则根据 [Prefs.actionAfterPlay] 决定后续动作。
          */
         fun onPlaybackEnded() {
+            if (_uiState.value.commentsVisible) return
             if (_uiState.value.isLooping) {
                 backToStart()
             } else {

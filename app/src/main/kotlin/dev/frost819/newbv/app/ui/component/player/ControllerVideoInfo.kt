@@ -352,10 +352,10 @@ fun ControllerVideoInfoBottom(
             onFocusButtonsRow = focusButtonsRow,
         )
 
-        // 操作按钮行（高频前置：选集/弹幕/评论/设置/互动/相关推荐；OK 键已管暂停故放末尾）
         val icons =
             remember(isPgc, hasMultiEpisodes, danmakuEnabled, isLooping) {
                 buildList {
+                    add(ControllerIcon(R.drawable.comment, "评论", onShowComments))
                     if (hasMultiEpisodes) {
                         add(ControllerIcon(R.drawable.episodes_24px, "选集", onShowEpisodes))
                     }
@@ -364,13 +364,6 @@ fun ControllerVideoInfoBottom(
                             if (danmakuEnabled) R.drawable.danmaku_on_24px else R.drawable.danmaku_off_24px,
                             "弹幕开关",
                             onDanmakuSwitchChange,
-                        ),
-                    )
-                    add(
-                        ControllerIcon(
-                            icon = R.drawable.comment,
-                            description = "评论",
-                            action = onShowComments,
                         ),
                     )
                     add(ControllerIcon(R.drawable.settings_24px, "打开设置", onShowSettings))

@@ -806,6 +806,82 @@ class PlayerViewModelTest {
             assertThat(viewModel.uiState.value.showSkipToNextEp).isFalse()
         }
 
+    @Test
+    fun `finishing while reading comments holds the last frame for every end action`() =
+        runTest(testDispatcher) {
+            setVideoPlayer(mockPlayer)
+            val listener = getVideoPlayerListener()
+            viewModel.uiEffect.test {
+                for (action in ActionAfterPlay.entries) {
+                    every { Prefs.actionAfterPlay } returns action
+                    for (loop in listOf(false, true)) {
+                        updateUiState {
+                            it.copy(aid = 10, cid = 20, isLooping = loop, playerState = PlayerState.Playing)
+                        }
+                        viewModel.setCommentsVisible(true)
+                        listener.onEnd()
+                        listener.onPause()
+                        viewModel.onPlaybackEnded()
+                        assertThat(viewModel.uiState.value.commentsVisible).isTrue()
+                        viewModel.setCommentsVisible(false)
+                        advanceTimeBy(PlayerConstants.COUNTDOWN_DURATION_MS + 1)
+                        runCurrent()
+                        expectNoEvents()
+                        assertThat(viewModel.uiState.value.playerState).isEqualTo(PlayerState.Ended)
+                        assertThat(viewModel.uiState.value.cid).isEqualTo(20)
+                        assertThat(viewModel.uiState.value.showSkipToNextEp).isFalse()
+                    }
+                }
+            }
+            verify(exactly = 0) { mockPlayer.seekTo(any()) }
+            verify(exactly = 0) { mockPlayer.start() }
+
+            viewModel.togglePlayPause()
+            verify(exactly = 1) { mockPlayer.seekTo(0) }
+            verify(exactly = 1) { mockPlayer.start() }
+        }
+
+    @Test
+    fun `opening comments cancels an existing related video countdown even after closing`() =
+        runTest(testDispatcher) {
+            every { Prefs.actionAfterPlay } returns ActionAfterPlay.PlayRelated
+            every { videoInfoRepository.relatedVideos } returns MutableStateFlow(listOf(relatedVideo(999, 888)))
+            updateUiState { it.copy(aid = 10, cid = 20) }
+            viewModel.onPlaybackEnded()
+            runCurrent()
+            assertThat(viewModel.uiState.value.showSkipToNextEp).isTrue()
+
+            viewModel.setCommentsVisible(true)
+            viewModel.setCommentsVisible(false)
+            advanceTimeBy(PlayerConstants.COUNTDOWN_DURATION_MS + 1)
+            runCurrent()
+
+            assertThat(viewModel.uiState.value.aid).isEqualTo(10)
+            assertThat(viewModel.uiState.value.showSkipToNextEp).isFalse()
+        }
+
+    @Test
+    fun `opening comments discards an in flight end of playlist lookup`() =
+        runTest(testDispatcher) {
+            every { Prefs.actionAfterPlay } returns ActionAfterPlay.PlayNext
+            val current = VideoListItem(10, 20, title = "Video")
+            every { videoInfoRepository.videoList } returns MutableStateFlow(listOf(current))
+            val pagesReady = CompletableDeferred<Boolean>()
+            coEvery { videoInfoRepository.ensureUgcPages(10, any()) } coAnswers { pagesReady.await() }
+            updateUiState { it.copy(aid = 10, cid = 20) }
+
+            viewModel.uiEffect.test {
+                viewModel.onPlaybackEnded()
+                runCurrent()
+                coVerify { videoInfoRepository.ensureUgcPages(10, any()) }
+                viewModel.setCommentsVisible(true)
+                viewModel.setCommentsVisible(false)
+                pagesReady.complete(true)
+                runCurrent()
+                expectNoEvents()
+            }
+        }
+
     // ── checkAndPlayNext tests ────────────────────────────────
 
     @Test
@@ -1711,11 +1787,12 @@ class PlayerViewModelTest {
     private fun fakeVideoDetail(
         cid: Long,
         pages: List<VideoPage> = emptyList(),
+        title: String = "Video",
     ): VideoDetail {
         val detail = mockk<VideoDetail>()
         every { detail.aid } returns 10L
         every { detail.cid } returns cid
-        every { detail.title } returns "详情标题"
+        every { detail.title } returns title
         every { detail.author } returns Author(mid = 42L, name = "UP", face = "face")
         every { detail.pages } returns pages
         return detail
@@ -1878,6 +1955,10 @@ class PlayerViewModelTest {
             verify(exactly = 1) { mockPlayer.seekTo(90_000L) }
             check.invoke(viewModel, 1_100_000L, 1_200_000L)
             verify(exactly = 0) { mockPlayer.seekTo(1_100_000L) }
+            viewModel.setCommentsVisible(true)
+            check.invoke(viewModel, 1_000_000L, 1_200_000L)
+            verify(exactly = 0) { mockPlayer.seekTo(1_100_000L) }
+            viewModel.setCommentsVisible(false)
             check.invoke(viewModel, 1_000_000L, 1_200_000L)
             verify(exactly = 1) { mockPlayer.seekTo(1_100_000L) }
         }
@@ -2219,7 +2300,8 @@ class PlayerViewModelTest {
         runTest(testDispatcher) {
             // 回归：不经过详情页直进播放时列表为空，方向键上的分集面板空白
             stubWritableVideoList()
-            every { videoInfoRepository.videoDetail } returns MutableStateFlow(fakeVideoDetail(cid = 111L))
+            every { videoInfoRepository.videoDetail } returns
+                MutableStateFlow(fakeVideoDetail(cid = 111L, title = "详情标题"))
             initSession(aid = 10, cid = 0L)
 
             viewModel.loadVideoDetail(aid = 10)

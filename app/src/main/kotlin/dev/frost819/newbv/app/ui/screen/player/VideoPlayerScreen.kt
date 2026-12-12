@@ -2,10 +2,13 @@ package dev.frost819.newbv.app.ui.screen.player
 
 import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -16,7 +19,13 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -27,6 +36,7 @@ import dev.frost819.newbv.app.entity.player.VideoListItem
 import dev.frost819.newbv.app.entity.player.shortcut.PlayerCustomShortcutAction
 import dev.frost819.newbv.app.ui.component.comment.CommentDialogMode
 import dev.frost819.newbv.app.ui.component.comment.CommentsDialog
+import dev.frost819.newbv.app.ui.component.comment.PLAYER_COMMENTS_WIDTH_FRACTION
 import dev.frost819.newbv.app.ui.component.player.ScreenMaskEditor
 import dev.frost819.newbv.app.ui.component.player.ScreenMaskOverlay
 import dev.frost819.newbv.app.ui.component.player.VideoInteractionDialog
@@ -106,7 +116,6 @@ fun VideoPlayerScreen(
         mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
     }
     var showInteractionDialog by remember { mutableStateOf(false) }
-    var showCommentsDialog by remember { mutableStateOf(false) }
     var resumeAfterInteraction by remember { mutableStateOf(false) }
 
     val videoShotCache = remember(uiState.videoShot, context) { VideoShotImageCache(context) }
@@ -132,17 +141,6 @@ fun VideoPlayerScreen(
                     logger.warn { "Preload video shot failed: $error" }
                 }
             }
-    }
-
-    // 打开评论面板：保持视频与弹幕继续播放，支持边看边刷评论
-    fun openComments() {
-        logger.info { "[CARD] openComments aid=${uiState.aid}" }
-        showCommentsDialog = true
-    }
-
-    // 关闭评论面板：返回键、面板按钮与自定义快捷键共用
-    fun dismissComments() {
-        showCommentsDialog = false
     }
 
     // 打开互动面板：暂停播放与弹幕，并记录关闭后是否需要恢复
@@ -200,7 +198,7 @@ fun VideoPlayerScreen(
         playerViewModel.uiEffect.collect { effect ->
             when (effect) {
                 dev.frost819.newbv.app.ui.state.player.PlayerUiEffect.FinishActivity -> {
-                    navController.popBackStack()
+                    if (!playerViewModel.uiState.value.commentsVisible) navController.popBackStack()
                 }
                 is dev.frost819.newbv.app.ui.state.player.PlayerUiEffect.ShowToast -> {
                     ToastUtils.show(context, effect.message)
@@ -337,134 +335,135 @@ fun VideoPlayerScreen(
         )
     BackHandler { handleBack() }
 
-    VideoPlayerController(
-        modifier = Modifier.fillMaxSize(),
-        isPgc = uiState.isPgc,
-        isLooping = uiState.isLooping,
-        videoShotCache = videoShotCache,
-        uiState = mergedUiState,
-        seekerState = seekerState,
-        onPlay = {
-            logger.info { "[PLAYBACK] play aid=${uiState.aid}, cid=${uiState.cid}" }
-            playerViewModel.togglePlayPause()
-        },
-        onPause = {
-            logger.info { "[PLAYBACK] pause aid=${uiState.aid}, cid=${uiState.cid}" }
-            playerViewModel.togglePlayPause()
-        },
-        onExit = {
-            logger.info { "[PLAYBACK] exit aid=${uiState.aid}, cid=${uiState.cid}" }
-            handleBack()
-        },
-        onGoTime = { time ->
-            logger.info { "[PLAYBACK] seek aid=${uiState.aid}, cid=${uiState.cid}, positionMs=$time" }
-            // 弹幕引擎时钟由进度喂入按位置跳变自动对齐，无需在此单独通知弹幕
-            playerViewModel.seekToTime(time)
-        },
-        onBackToStart = { playerViewModel.backToStart() },
-        onCancelSkipToNextEp = { playerViewModel.cancelPlayNext() },
-        onPlayNewVideo = { item: VideoListItem ->
-            logger.info { "[PLAYBACK] switch aid=${item.aid}, cid=${item.cid}" }
-            playerViewModel.playNewVideo(item)
-        },
-        onPlayPrevious = { playerViewModel.playPreviousNow() },
-        onPlayNext = { playerViewModel.playNextNow() },
-        onVideoFocused = { playerViewModel.requestVideoPages(it) },
-        onToggleLoop = {
-            logger.info { "[PLAYBACK] loopToggle enabled=${!uiState.isLooping}" }
-            playerViewModel.toggleLoop()
-        },
-        onToggleSubtitle = { subtitleViewModel.toggleSubtitle() },
-        onGoToUpPage = {
-            logger.info { "[NAV] playerToUp mid=${uiState.authorMid}" }
-            navController.navigate(UserSpaceRoute(mid = uiState.authorMid, name = uiState.authorName)) {
-                launchSingleTop = true
-            }
-        },
-        onGoToVideoDetail = {
-            logger.info { "[NAV] playerToVideoDetail aid=${uiState.aid}" }
-            navController.navigateToVideoDetailFromPlayer(uiState.aid)
-        },
-        onShowInteraction = {
-            // 自定义键 / 控制栏按钮都是 toggle：已打开则关闭，未打开则打开
-            if (showInteractionDialog) dismissInteraction() else openInteraction()
-        },
-        onShowComments = {
-            // 自定义键 / 控制栏按钮都是 toggle：已打开则关闭，未打开则打开
-            if (showCommentsDialog) dismissComments() else openComments()
-        },
-        onMediaProfileSettingChange = { action -> playerViewModel.updateMediaProfile(action) },
-        onAspectRatioChange = { ratio -> playerViewModel.updateVideoAspectRatio(ratio) },
-        onPlaySpeedChange = { speed ->
-            logger.info { "[PLAYBACK] speedChange aid=${uiState.aid}, speed=$speed" }
-            playerViewModel.updatePlaySpeed(speed)
-            // 弹幕倍速由 LaunchedEffect(uiState.playSpeed) 统一同步，此处无需直接调用
-        },
-        onDanmakuSettingChange = { action -> danmakuViewModel.updateDanmakuState(action) },
-        onSubtitleChange = { subtitle -> subtitleViewModel.selectSubtitle(subtitle.id) },
-        onSubtitleSettingChange = { action -> subtitleViewModel.updateSubtitleState(action) },
-        onRelatedVideoClicked = { video: VideoCardData ->
-            logger.info { "[CARD] relatedVideo aid=${video.avid}, cid=${video.cid ?: 0L}, epid=${video.epid}" }
-            if (video.isPgc) {
-                navController.navigateFromVideoCard(video)
-            } else {
-                playerViewModel.playNewVideo(
-                    VideoListItem(
-                        aid = video.avid,
-                        cid = video.cid ?: 0,
-                        title = video.title,
-                        authorMid = video.upMid,
-                        authorName = video.upName,
-                    ),
-                )
-            }
-        },
-        onToggleDanmaku = { danmakuViewModel.toggleDanmaku() },
-        onRetryRelatedVideos = videoListViewModel::loadRelatedSeasons,
-        onShowShortcutTip = { text -> playerViewModel.showShortcutTip(text) },
-        screenMask = screenMask,
-        isMaskEditing = isMaskEditing,
-        onScreenMaskChange = { menuViewModel.updateScreenMask(it) },
-        onEditScreenMask = { isMaskEditing = true },
-    ) {
-        Box(
+    PlayerCommentsViewport(uiState.commentsVisible) { danmakuModifier ->
+        VideoPlayerController(
             modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center,
+            isPgc = uiState.isPgc,
+            isLooping = uiState.isLooping,
+            videoShotCache = videoShotCache,
+            uiState = mergedUiState,
+            seekerState = seekerState,
+            onPlay = {
+                logger.info { "[PLAYBACK] play aid=${uiState.aid}, cid=${uiState.cid}" }
+                playerViewModel.togglePlayPause()
+            },
+            onPause = {
+                logger.info { "[PLAYBACK] pause aid=${uiState.aid}, cid=${uiState.cid}" }
+                playerViewModel.togglePlayPause()
+            },
+            onExit = {
+                logger.info { "[PLAYBACK] exit aid=${uiState.aid}, cid=${uiState.cid}" }
+                handleBack()
+            },
+            onGoTime = { time ->
+                logger.info { "[PLAYBACK] seek aid=${uiState.aid}, cid=${uiState.cid}, positionMs=$time" }
+                // 弹幕引擎时钟由进度喂入按位置跳变自动对齐，无需在此单独通知弹幕
+                playerViewModel.seekToTime(time)
+            },
+            onBackToStart = { playerViewModel.backToStart() },
+            onCancelSkipToNextEp = { playerViewModel.cancelPlayNext() },
+            onPlayNewVideo = { item: VideoListItem ->
+                logger.info { "[PLAYBACK] switch aid=${item.aid}, cid=${item.cid}" }
+                playerViewModel.playNewVideo(item)
+            },
+            onPlayPrevious = { playerViewModel.playPreviousNow() },
+            onPlayNext = { playerViewModel.playNextNow() },
+            onVideoFocused = { playerViewModel.requestVideoPages(it) },
+            onToggleLoop = {
+                logger.info { "[PLAYBACK] loopToggle enabled=${!uiState.isLooping}" }
+                playerViewModel.toggleLoop()
+            },
+            onToggleSubtitle = { subtitleViewModel.toggleSubtitle() },
+            onGoToUpPage = {
+                logger.info { "[NAV] playerToUp mid=${uiState.authorMid}" }
+                navController.navigate(UserSpaceRoute(mid = uiState.authorMid, name = uiState.authorName)) {
+                    launchSingleTop = true
+                }
+            },
+            onGoToVideoDetail = {
+                logger.info { "[NAV] playerToVideoDetail aid=${uiState.aid}" }
+                navController.navigateToVideoDetailFromPlayer(uiState.aid)
+            },
+            onShowInteraction = {
+                // 自定义键 / 控制栏按钮都是 toggle：已打开则关闭，未打开则打开
+                if (showInteractionDialog) dismissInteraction() else openInteraction()
+            },
+            onShowComments = {
+                playerViewModel.setCommentsVisible(true)
+            },
+            onMediaProfileSettingChange = { action -> playerViewModel.updateMediaProfile(action) },
+            onAspectRatioChange = { ratio -> playerViewModel.updateVideoAspectRatio(ratio) },
+            onPlaySpeedChange = { speed ->
+                logger.info { "[PLAYBACK] speedChange aid=${uiState.aid}, speed=$speed" }
+                playerViewModel.updatePlaySpeed(speed)
+                // 弹幕倍速由 LaunchedEffect(uiState.playSpeed) 统一同步，此处无需直接调用
+            },
+            onDanmakuSettingChange = { action -> danmakuViewModel.updateDanmakuState(action) },
+            onSubtitleChange = { subtitle -> subtitleViewModel.selectSubtitle(subtitle.id) },
+            onSubtitleSettingChange = { action -> subtitleViewModel.updateSubtitleState(action) },
+            onRelatedVideoClicked = { video: VideoCardData ->
+                logger.info { "[CARD] relatedVideo aid=${video.avid}, cid=${video.cid ?: 0L}, epid=${video.epid}" }
+                if (video.isPgc) {
+                    navController.navigateFromVideoCard(video)
+                } else {
+                    playerViewModel.playNewVideo(
+                        VideoListItem(
+                            aid = video.avid,
+                            cid = video.cid ?: 0,
+                            title = video.title,
+                            authorMid = video.upMid,
+                            authorName = video.upName,
+                        ),
+                    )
+                }
+            },
+            onToggleDanmaku = { danmakuViewModel.toggleDanmaku() },
+            onRetryRelatedVideos = videoListViewModel::loadRelatedSeasons,
+            onShowShortcutTip = { text -> playerViewModel.showShortcutTip(text) },
+            screenMask = screenMask,
+            isMaskEditing = isMaskEditing,
+            onScreenMaskChange = { menuViewModel.updateScreenMask(it) },
+            onEditScreenMask = { isMaskEditing = true },
         ) {
-            // 视频画面
-            val aspectRatio =
-                uiState.aspectRatio.ratio ?: run {
-                    if (uiState.videoWidth > 0 && uiState.videoHeight > 0) {
-                        uiState.videoWidth.toFloat() / uiState.videoHeight.toFloat()
-                    } else {
-                        16f / 9f
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                // 视频画面
+                val aspectRatio =
+                    uiState.aspectRatio.ratio ?: run {
+                        if (uiState.videoWidth > 0 && uiState.videoHeight > 0) {
+                            uiState.videoWidth.toFloat() / uiState.videoHeight.toFloat()
+                        } else {
+                            16f / 9f
+                        }
+                    }
+
+                if (videoPlayer != null) {
+                    // 视频与遮挡共享实际显示区域；按可用宽高 fit，超宽视频也不会被拉伸。
+                    Box(modifier = Modifier.aspectRatio(aspectRatio)) {
+                        BvVideoPlayer(
+                            modifier = Modifier.fillMaxSize(),
+                            videoPlayer = videoPlayer,
+                        )
+                        ScreenMaskOverlay(config = screenMask, editing = isMaskEditing)
                     }
                 }
 
-            if (videoPlayer != null) {
-                // 视频与遮挡共享实际显示区域；按可用宽高 fit，超宽视频也不会被拉伸。
-                Box(modifier = Modifier.aspectRatio(aspectRatio)) {
-                    BvVideoPlayer(
-                        modifier = Modifier.fillMaxSize(),
-                        videoPlayer = videoPlayer,
+                // 弹幕层
+                if (danmakuPlayer != null) {
+                    DanmakuPlayerCompose(
+                        modifier =
+                            danmakuModifier
+                                .fillMaxSize()
+                                .alpha(if (danmakuState.enabledTypes.isNotEmpty()) danmakuState.alpha else 0f)
+                                .then(
+                                    currentDanmakuMaskBitmap?.let { Modifier.bitmapMask(it, aspectRatio) }
+                                        ?: Modifier,
+                                ),
+                        danmakuPlayer = danmakuPlayer,
                     )
-                    ScreenMaskOverlay(config = screenMask, editing = isMaskEditing)
                 }
-            }
-
-            // 弹幕层
-            if (danmakuPlayer != null) {
-                DanmakuPlayerCompose(
-                    modifier =
-                        Modifier
-                            .fillMaxSize()
-                            .alpha(if (danmakuState.enabledTypes.isNotEmpty()) danmakuState.alpha else 0f)
-                            .then(
-                                currentDanmakuMaskBitmap?.let { Modifier.bitmapMask(it, aspectRatio) }
-                                    ?: Modifier,
-                            ),
-                    danmakuPlayer = danmakuPlayer,
-                )
             }
         }
     }
@@ -500,20 +499,55 @@ fun VideoPlayerScreen(
         )
     }
 
-    if (showCommentsDialog) {
+    if (uiState.commentsVisible) {
         CommentsDialog(
             aid = uiState.aid,
             mode = CommentDialogMode.Player,
             viewModel = commentViewModel,
-            onDismiss = { dismissComments() },
+            onDismiss = { playerViewModel.setCommentsVisible(false) },
             onShortcutAction = { action ->
                 if (action == PlayerCustomShortcutAction.OpenComments) {
-                    dismissComments()
+                    playerViewModel.setCommentsVisible(false)
                     true
                 } else {
                     false
                 }
             },
         )
+    }
+}
+
+/** 为右侧评论留出空间，同时等比调整视频画布、字幕、弹幕和控制器的布局尺寸。 */
+@Composable
+internal fun PlayerCommentsViewport(
+    commentsVisible: Boolean,
+    content: @Composable (danmakuModifier: Modifier) -> Unit,
+) {
+    val scale = if (commentsVisible) 1f - PLAYER_COMMENTS_WIDTH_FRACTION else 1f
+    val density = LocalDensity.current
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.CenterStart) {
+        // 原生弹幕引擎用物理像素排版，保留全屏画布再缩放，避免字号与轨道数量在开关时突变。
+        val canvasSize = Constraints.fixed(constraints.maxWidth, constraints.maxHeight)
+        val danmakuModifier =
+            if (commentsVisible) {
+                Modifier.layout { measurable, viewport ->
+                    val canvas = measurable.measure(canvasSize)
+                    layout(viewport.maxWidth, viewport.maxHeight) {
+                        canvas.placeWithLayer(0, 0) {
+                            transformOrigin = TransformOrigin(0f, 0f)
+                            scaleX = scale
+                            scaleY = scale
+                        }
+                    }
+                }
+            } else {
+                Modifier
+            }
+        // 真实缩小布局以同步调整 Media3 SurfaceView；控件按同一比例测量，避免窄屏重排。
+        Box(Modifier.fillMaxSize(scale), propagateMinConstraints = true) {
+            CompositionLocalProvider(LocalDensity provides Density(density.density * scale, density.fontScale)) {
+                content(danmakuModifier)
+            }
+        }
     }
 }
