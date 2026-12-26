@@ -31,6 +31,7 @@ import dev.frost819.newbv.app.ui.navigation.PgcFeatureRoute
 import dev.frost819.newbv.app.ui.navigation.UserSpaceRoute
 import dev.frost819.newbv.app.ui.navigation.VideoPlayerRoute
 import dev.frost819.newbv.app.ui.navigation.navigateFromVideoCard
+import dev.frost819.newbv.app.ui.navigation.navigateToVideoPlayer
 import dev.frost819.newbv.app.util.formatHourMinSec
 import dev.frost819.newbv.app.util.toWanString
 import dev.frost819.newbv.app.viewmodel.common.CollectWatchLaterEffects
@@ -254,7 +255,7 @@ internal fun CollectQuickEntryEffects(
         effects.collect { effect ->
             when (effect) {
                 is QuickEntryUiEffect.PlayEpisode ->
-                    navController.navigate(
+                    navController.navigateToVideoPlayer(
                         VideoPlayerRoute(
                             aid = effect.aid,
                             cid = effect.cid,
@@ -265,11 +266,7 @@ internal fun CollectQuickEntryEffects(
                             title = effect.title,
                             cover = effect.cover,
                         ),
-                    ) {
-                        // 弹出已有播放器保证单例，双击/重复点击也不会堆叠
-                        popUpTo<VideoPlayerRoute> { inclusive = true }
-                        launchSingleTop = true
-                    }
+                    )
                 is QuickEntryUiEffect.NavigateToSeasonDetail ->
                     navController.navigate(PgcFeatureRoute(seasonId = effect.seasonId))
             }

@@ -21,6 +21,7 @@ import dev.frost819.newbv.app.util.PlaybackCandidate
 import dev.frost819.newbv.app.util.PlayerConstants
 import dev.frost819.newbv.app.util.VideoCapabilityProvider
 import dev.frost819.newbv.app.util.VideoDecodeProfile
+import dev.frost819.newbv.app.util.closedRangeOnlyHostsLast
 import dev.frost819.newbv.app.util.collectCodecs
 import dev.frost819.newbv.app.util.findTrack
 import dev.frost819.newbv.app.util.orderQualities
@@ -593,22 +594,46 @@ class PlayerViewModel
             newPlayer.speed = initialSpeed
         }
 
-        /** 释放播放器资源，同步进度到 B 站。 */
+        /**
+         * 释放播放器资源，同步进度到 B 站。
+         *
+         * 同时取消所有**尚未执行**的延时任务（加载、自动连播、回到开头提示、提示栏）。
+         * 本方法除了在页面真正销毁（`onCleared`）时调用，也会在条目被新播放器取代
+         * （墓碑化，经 `PlayerSessionRegistry` 触发）时调用；后者场景下 `viewModelScope` 仍然存活，若不取消，倒计时到点
+         * 会继续换集、加载任务会继续跑，并写入共享的 `VideoInfoRepository`，
+         * 污染正在播放的另一个播放器。
+         */
         fun detachPlayer() {
-            skipTimesJob?.cancel()
-            detailLoadJob?.cancel()
-            videoActionsJob?.cancel()
-            navigationPagesJob?.cancel()
-            actionPlaybackGeneration++
-            videoPlayRepository.clearPlaybackMetadata()
-            loadVideoJob?.cancel()
+            // 先上报进度：它会在 detachedWorkScope 上发起最后一次心跳，不能用下方的取消影响它
             syncProgress(scope = detachedWorkScope, isDetaching = true)
-            videoPlayer?.release()
+            videoPlayer?.let {
+                it.release()
+                // 被取代的条目出栈时还会走 onCleared，不能再次清掉新会话的字幕和蒙版缓存。
+                videoPlayRepository.clearPlaybackMetadata()
+            }
             videoPlayer = null
             stopSeekerUpdater()
             stopDebugInfoUpdater()
             stopOnlineWatchingPolling()
             clockUpdateJob?.cancel()
+            skipTimesJob?.cancel()
+            detailLoadJob?.cancel()
+            videoActionsJob?.cancel()
+            navigationPagesJob?.cancel()
+            actionPlaybackGeneration++
+            loadVideoJob?.cancel()
+            playNextCountdownJob?.cancel()
+            backToStartCountdownJob?.cancel()
+            previewTipCountdownJob?.cancel()
+            shortcutTipJob?.cancel()
+            _uiState.update {
+                it.copy(
+                    showSkipToNextEp = false,
+                    showBackToStart = false,
+                    showPreviewTip = false,
+                    shortcutTipText = null,
+                )
+            }
         }
 
         /** 播放/暂停切换。 */
@@ -1537,14 +1562,16 @@ class PlayerViewModel
             val audioCandidates = officialCdnCandidates(audioUrls)
 
             // 开启自动选源时对候选测速排序（结果按 host 缓存），否则沿用原有顺序
+            // 测速用的是闭区间 Range，测不出只接受闭区间的节点，所以排序放在测速之后
             videoCdnCandidates =
-                if (Prefs.autoSelectCdn) cdnSelector.rank(videoCandidates) else videoCandidates
+                (if (Prefs.autoSelectCdn) cdnSelector.rank(videoCandidates) else videoCandidates)
+                    .closedRangeOnlyHostsLast()
             audioCdnCandidates =
                 if (Prefs.autoSelectCdn && audioCandidates.isNotEmpty()) {
                     cdnSelector.rank(audioCandidates)
                 } else {
                     audioCandidates
-                }
+                }.closedRangeOnlyHostsLast()
             cdnFallbackIndex = 0
 
             val videoUrl = videoCdnCandidates.firstOrNull() ?: return null
